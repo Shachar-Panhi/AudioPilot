@@ -30,7 +30,7 @@ ctest --preset clang++-debug                       # or ./out/build/clang++-debu
 ctest --preset clang++-debug-UB-A-L                # same tests under ASan/UBSan
 ```
 
-- Every new feature gets Catch2 unit tests, written in the same change without being asked.
+- New features might require Catch2 unit tests. When they do, write them in the same change.
 - Tests live in `tests/`, one `<Class>Tests.cpp` per class, with the class name as the tag (`[CommandParser]`).
 - Test the public behaviour: the normal case, edge cases, and error paths (the `std::unexpected` results).
 - Unit tests must not need Whisper models, a GPU, or the network. Split pure logic out so it can be tested on its own. `CommandParser` is the model to follow.
@@ -51,7 +51,8 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 
 ## Code layout and patterns
 
-- All code is in `namespace CAM::API` (`CAM::Utils` for `src/utils/`). Each class gets a `.hpp` + `.cpp` pair in `src/api/`.
+- All code is in `namespace CAM::API` (`CAM::Utils` for `src/utils/`, `CAM::DSP` for `src/dsp/`). Each class gets a `.hpp` + `.cpp` pair in `src/api/`.
+- `src/dsp/` holds real-time audio effects. They derive from `Effect` (`src/dsp/Effect.hpp`), which explains the rules for each frame.
 - `main.cpp` builds `STTHandler`, the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
