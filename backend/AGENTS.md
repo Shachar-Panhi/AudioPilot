@@ -1,6 +1,6 @@
 # Backend
 
-C++ (standard set by `CMAKE_CXX_STANDARD`), clang/clang++ only. All dependencies come from `FetchContent` in `CMakeLists.txt` (Boost asio/beast/uuid, libdatachannel, spdlog, glaze, opus, whisper.cpp, kissfft). OpenSSL must be installed on the system.
+C++ (standard set by `CMAKE_CXX_STANDARD`), clang/clang++ only. All dependencies come from `FetchContent` in `CMakeLists.txt` (Boost asio/beast/uuid, libdatachannel, spdlog, glaze, opus, whisper.cpp, kissfft, libfvad). OpenSSL must be installed on the system.
 
 ## Build and run
 
@@ -13,7 +13,7 @@ cmake --build out/build/clang++-debug
 ```
 
 - Other presets: `clang++-debug-UB-A-L` (ASan/UBSan/LSan), `clang++-debug-T` (TSan), `clang++-debug-M` (MSan), `clang++-cpu` / `clang++-vulkan` / `clang++-cuda` (force a Whisper backend), `clang++-release`.
-- `WHISPER_BACKEND=AUTO` picks Metal, then CUDA, then Vulkan, then CPU. whisper/ggml/opus/kissfft are built optimised even in Debug, so don't remove that block.
+- `WHISPER_BACKEND=AUTO` picks Metal, then CUDA, then Vulkan, then CPU. whisper/ggml/opus/kissfft/libfvad are built optimised even in Debug, so don't remove that block.
 - Whisper models are gitignored and must be put in `backend/models/` by hand. The file names the build expects are in `WHISPER_MODEL_PATH` and `WHISPER_VAD_MODEL_PATH` in `CMakeLists.txt`.
 - **New `.cpp` files must be added by hand** in `CMakeLists.txt`, since there's no glob. Source files go in `add_library(audiopilot_core ...)`, and test files go in `add_executable(backend_tests ...)`. `backend` is only `main.cpp` linked against `audiopilot_core`.
 
@@ -21,6 +21,7 @@ cmake --build out/build/clang++-debug
 
 - `clang-tidy -p out/build/clang++-debug src/api/<File>.cpp`. Fix warnings in code you touch. Don't add `NOLINT` without asking.
 - `clang-format -i <files>`. The style is in `.clang-format`.
+- Don't edit the clang config files (`.clang-tidy`, `.clang-format`, `tests/.clang-tidy`) without permission.
 
 ## Testing
 
@@ -30,13 +31,13 @@ ctest --preset clang++-debug                       # or ./out/build/clang++-debu
 ctest --preset clang++-debug-UB-A-L                # same tests under ASan/UBSan
 ```
 
-- New features might require Catch2 unit tests. When they do, write them in the same change.
-- Tests live in `tests/`, one `<Class>Tests.cpp` per class, with the class name as the tag (`[CommandParser]`).
+- Only write Catch2 unit tests when asked.
+- Tests go in `tests/`, one `<Class>Tests.cpp` per class, with the class name as the tag (`[CommandParser]`).
 - Test the public behaviour: the normal case, edge cases, and error paths (the `std::unexpected` results).
 - Unit tests must not need Whisper models, a GPU, or the network. Split pure logic out so it can be tested on its own. `CommandParser` is the model to follow.
 - Build test inputs from the class's constants (`CommandParser::kMaxAgc`, `OpusTranscoder::kSampleRate`), not copied numbers, so retuning doesn't break tests.
 - Generated test signals use fixed seeds so runs are repeatable.
-- `tests/.clang-tidy` turns off checks that Catch2's macros trip. Add to it rather than using `NOLINT`.
+- `tests/.clang-tidy` turns off checks that Catch2's macros trip. Ask before adding to it, and don't use `NOLINT` instead.
 
 ## Naming (enforced by `.clang-tidy`)
 
@@ -53,6 +54,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 
 - All code is in `namespace CAM::API` (`CAM::Utils` for `src/utils/`, `CAM::DSP` for `src/dsp/`). Each class gets a `.hpp` + `.cpp` pair in `src/api/`.
 - `src/dsp/` holds real-time audio effects. They derive from `Effect` (`src/dsp/Effect.hpp`), which explains the rules for each frame.
+- Helpers that only analyse audio, like `VoiceActivityDetector`, also live in `src/dsp/` but don't derive from `Effect`. They follow the same per-frame rules.
 - `main.cpp` builds `STTHandler`, the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
