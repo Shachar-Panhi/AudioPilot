@@ -150,7 +150,7 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/Bridge.cpp" "src/api/BridgeManager.cpp"
 "src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/NoiseSuppressor.cpp"
 "src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp"
-"src/dsp/VoiceActivityDetector.cpp"
+"src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
 # whisper.cpp's GBNF parser is in its examples, not the library
