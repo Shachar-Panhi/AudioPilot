@@ -1,4 +1,5 @@
 #include "api/OpusTranscoder.hpp"
+#include "dsp/AudioMetrics.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,6 +13,7 @@
 #include <vector>
 
 using CAM::API::OpusTranscoder;
+using CAM::DSP::rms;
 
 namespace {
     using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
@@ -28,14 +30,6 @@ namespace {
             sample = kToneAmplitude * std::sin(2.0F * std::numbers::pi_v<float> * kToneFrequency * time);
         }
         return frame;
-    }
-
-    float rms(std::span<const float> samples) {
-        double sum = 0.0;
-        for (const float sample : samples) {
-            sum += static_cast<double>(sample) * sample;
-        }
-        return static_cast<float>(std::sqrt(sum / static_cast<double>(samples.size())));
     }
 
     OpusTranscoder make_transcoder() {
