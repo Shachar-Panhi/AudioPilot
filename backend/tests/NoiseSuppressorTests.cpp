@@ -1,5 +1,6 @@
 #include "api/NoiseSuppressor.hpp"
 #include "api/OpusTranscoder.hpp"
+#include "dsp/AudioMetrics.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,6 +13,7 @@
 #include <vector>
 
 using CAM::API::NoiseSuppressor;
+using CAM::DSP::rms;
 
 namespace {
     constexpr size_t kSampleRate = CAM::API::OpusTranscoder::kSampleRate;
@@ -35,14 +37,6 @@ namespace {
             samples[i] = amplitude * std::sin(2.0F * std::numbers::pi_v<float> * frequency * time);
         }
         return samples;
-    }
-
-    float rms(std::span<const float> samples) {
-        double sum = 0.0;
-        for (const float sample : samples) {
-            sum += static_cast<double>(sample) * sample;
-        }
-        return static_cast<float>(std::sqrt(sum / static_cast<double>(samples.size())));
     }
 
     NoiseSuppressor make_suppressor() {
