@@ -123,11 +123,18 @@ FetchContent_Declare(
     GIT_SHALLOW    TRUE
 )
 
-FetchContent_MakeAvailable(boost libdatachannel spdlog glaze opus whisper kissfft)
+# pinned to a commit because the v1.0 tag predates libfvad's CMake support
+FetchContent_Declare(
+    libfvad
+    GIT_REPOSITORY https://github.com/dpirch/libfvad.git
+    GIT_TAG        532ab666c20d3cfda38bca63abbb0f152706c369
+)
+
+FetchContent_MakeAvailable(boost libdatachannel spdlog glaze opus whisper kissfft libfvad)
 
 # whisper/ggml inference at -O0 is several times slower, which makes Debug builds unusable for testing STT latency.
 # keep the heavy third-party DSP/inference targets optimised in every configuration. our own code keeps the preset's flags.
-foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan ggml-cuda opus kissfft)
+foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan ggml-cuda opus kissfft fvad)
     if(TARGET ${optimised_target})
         target_compile_options(${optimised_target} PRIVATE $<$<CONFIG:Debug>:-O2>)
     endif()
@@ -143,6 +150,7 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/Bridge.cpp" "src/api/BridgeManager.cpp"
 "src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/NoiseSuppressor.cpp"
 "src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp"
+"src/dsp/VoiceActivityDetector.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
 # whisper.cpp's GBNF parser is in its examples, not the library
@@ -160,6 +168,7 @@ target_link_libraries(audiopilot_core PUBLIC
     Opus::opus
     whisper
     kissfft::kissfft
+    fvad
 )
 
 set(COMMAND_GRAMMAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/grammars")
