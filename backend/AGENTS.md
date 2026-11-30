@@ -55,6 +55,8 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - All code is in `namespace CAM::API` (`CAM::Utils` for `src/utils/`, `CAM::DSP` for `src/dsp/`). Each class gets a `.hpp` + `.cpp` pair in `src/api/`.
 - `src/dsp/` holds real-time audio effects. They derive from `Effect` (`src/dsp/Effect.hpp`), which explains the rules for each frame.
 - Helpers that only analyse audio, like `VoiceActivityDetector`, also live in `src/dsp/` but don't derive from `Effect`. They follow the same per-frame rules.
+- `Agc` (`src/dsp/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header. `AdaptiveAgc` is meant to build on it.
+- Shared audio metrics such as `rms()` live in `src/dsp/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
 - `main.cpp` builds `STTHandler`, the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
