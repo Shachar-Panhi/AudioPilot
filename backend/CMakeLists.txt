@@ -206,7 +206,8 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/BridgeTests.cpp"
     )
     target_link_libraries(backend_tests PRIVATE audiopilot_core Catch2::Catch2WithMain)
-    target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}")
+    target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"
+        TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 
     catch_discover_tests(backend_tests)
 endif()
