@@ -31,12 +31,15 @@ ctest --preset clang++-debug                       # or ./out/build/clang++-debu
 ctest --preset clang++-debug-UB-A-L                # same tests under ASan/UBSan
 ```
 
-- Only write Catch2 unit tests when asked.
+- Write Catch2 unit tests for every new feature, in the same change.
 - Tests go in `tests/`, one `<Class>Tests.cpp` per class, with the class name as the tag (`[CommandParser]`).
 - Test the public behaviour: the normal case, edge cases, and error paths (the `std::unexpected` results).
 - Unit tests must not need Whisper models, a GPU, or the network. Split pure logic out so it can be tested on its own. `CommandParser` is the model to follow.
 - Build test inputs from the class's constants (`CommandParser::kMaxAgc`, `OpusTranscoder::kSampleRate`), not copied numbers, so retuning doesn't break tests.
 - Generated test signals use fixed seeds so runs are repeatable.
+- Recorded clips live in `tests/data/`. Load them with `load_wav(test_data_path("<name>.wav"))` from `tests/WavLoader.hpp`. `TEST_DATA_DIR` is set in `CMakeLists.txt`, so tests run from any directory.
+- New clips must be exported the way `load_wav` expects (see its comment): 16-bit PCM mono at `OpusTranscoder::kSampleRate`, with no metadata.
+- Tests don't hard-code timings inside clips, so a clip can be re-recorded as long as it keeps its shape: `speech_noisy.wav` starts with fan only, long enough for the noise reference `NoiseSuppressorTests.cpp` takes, and was recorded with the same fan setup as `noise_fan.wav`. Each `*_quiet_loud.wav` has one command said quietly, then loudly.
 - `tests/.clang-tidy` turns off checks that Catch2's macros trip. Ask before adding to it, and don't use `NOLINT` instead.
 
 ## Naming (enforced by `.clang-tidy`)

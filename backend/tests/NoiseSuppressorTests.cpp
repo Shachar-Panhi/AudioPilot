@@ -1,3 +1,4 @@
+#include "WavLoader.hpp"
 #include "api/NoiseSuppressor.hpp"
 #include "api/OpusTranscoder.hpp"
 #include "dsp/AudioMetrics.hpp"
@@ -6,9 +7,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numbers>
 #include <random>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -43,6 +46,31 @@ namespace {
         auto suppressor = NoiseSuppressor::create();
         REQUIRE(suppressor);
         return std::move(*suppressor);
+    }
+
+    std::vector<float> load_clip(std::string_view name) {
+        auto clip = CAM::Tests::load_wav(CAM::Tests::test_data_path(name));
+        if (!clip) {
+            FAIL(clip.error());
+        }
+        return std::move(*clip);
+    }
+
+    // RMS of every full 20ms frame
+    std::vector<float> frame_levels(std::span<const float> samples) {
+        constexpr auto kFrameSize = static_cast<size_t>(CAM::API::OpusTranscoder::kFrameSize);
+        std::vector<float> levels;
+        for (size_t start = 0; start + kFrameSize <= samples.size(); start += kFrameSize) {
+            levels.push_back(rms(samples.subspan(start, kFrameSize)));
+        }
+        return levels;
+    }
+
+    // the level that `fraction` of the frames are quieter than
+    float percentile(std::vector<float> levels, float fraction) {
+        const auto rank = static_cast<size_t>(fraction * static_cast<float>(levels.size() - 1));
+        std::ranges::nth_element(levels, levels.begin() + static_cast<std::ptrdiff_t>(rank));
+        return levels[rank];
     }
 }
 
@@ -145,4 +173,63 @@ TEST_CASE("The suppressor can be reused across clips of different lengths", "[No
     make_suppressor().process(fresh_clip);
 
     CHECK(short_clip == fresh_clip);
+}
+
+TEST_CASE("Recorded fan noise is reduced", "[NoiseSuppressor]") {
+    auto suppressor = make_suppressor();
+    auto fan = load_clip("noise_fan.wav");
+    const float input_rms = rms(fan);
+
+    suppressor.process(fan);
+
+    // a steady fan is the noise the suppressor is built for, so expect much more than the white noise cases above
+    CHECK(rms(fan) < input_rms * 0.5F);
+}
+
+TEST_CASE("Recorded speech mixed with recorded fan noise comes out closer to the clean speech", "[NoiseSuppressor]") {
+    auto suppressor = make_suppressor();
+    const auto speech = load_clip("speech_clean.wav");
+    const auto fan = load_clip("noise_fan.wav");
+
+    // the fan is looped to the speech's length and boosted so the noise is loud enough to matter
+    constexpr float kNoiseBoost = 4.0F;
+    const auto looped_fan = [&](size_t count, size_t offset) {
+        std::vector<float> samples(count);
+        for (size_t i = 0; i < count; ++i) {
+            samples[i] = kNoiseBoost * fan[(i + offset) % fan.size()];
+        }
+        return samples;
+    };
+    const auto noise = looped_fan(speech.size(), 0);
+    // the reference is a different stretch of the fan, so the suppressor has to measure the noise, not match it
+    const auto reference = looped_fan(kReferenceSamples, fan.size() / 2);
+
+    std::vector<float> samples(speech.size());
+    std::ranges::transform(speech, noise, samples.begin(), std::plus{});
+    suppressor.process(samples, reference);
+
+    std::vector<float> error(samples.size());
+    std::ranges::transform(samples, speech, error.begin(), std::minus{});
+
+    // what's left differs from the clean speech by much less than the noise did
+    CHECK(rms(error) < rms(noise) * 0.6F);
+    // and the speech keeps its loudness
+    CHECK(rms(samples) > rms(speech) * 0.9F);
+}
+
+TEST_CASE("A real noisy recording keeps its speech while the fan between words is reduced", "[NoiseSuppressor]") {
+    auto suppressor = make_suppressor();
+    const auto recording = load_clip("speech_noisy.wav");
+
+    // the clip starts with fan only, so its first second is the noise reference
+    const auto reference = std::span(recording).first(kSampleRate);
+    std::vector<float> samples(recording.begin() + kSampleRate, recording.end());
+    const auto before = frame_levels(samples);
+
+    suppressor.process(samples, reference);
+    const auto after = frame_levels(samples);
+
+    // the quietest frames are the fan between words, the loudest are speech
+    CHECK(percentile(after, 0.1F) < percentile(before, 0.1F) * 0.5F);
+    CHECK(percentile(after, 0.9F) > percentile(before, 0.9F) * 0.9F);
 }

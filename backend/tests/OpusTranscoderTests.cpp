@@ -1,7 +1,9 @@
+#include "WavLoader.hpp"
 #include "api/OpusTranscoder.hpp"
 #include "dsp/AudioMetrics.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <array>
 #include <cmath>
@@ -9,6 +11,7 @@
 #include <numbers>
 #include <ranges>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,6 +20,16 @@ using CAM::DSP::rms;
 
 namespace {
     using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
+
+    constexpr auto kFrameSize = static_cast<size_t>(OpusTranscoder::kFrameSize);
+
+    std::vector<float> load_clip(std::string_view name) {
+        auto clip = CAM::Tests::load_wav(CAM::Tests::test_data_path(name));
+        if (!clip) {
+            FAIL(clip.error());
+        }
+        return std::move(*clip);
+    }
 
     constexpr float kToneFrequency = 440.0F;
     constexpr float kToneAmplitude = 0.5F;
@@ -126,4 +139,27 @@ TEST_CASE("The decoder keeps working after a reset", "[OpusTranscoder]") {
     const auto decoded = transcoder.decode(*encoded);
     REQUIRE(decoded);
     CHECK(decoded->size() == OpusTranscoder::kDecodedPacketSize);
+}
+
+TEST_CASE("Recorded speech survives an encode/decode round trip", "[OpusTranscoder]") {
+    const auto name = GENERATE(as<std::string_view>{}, "speech_clean.wav", "speech_noisy.wav");
+    CAPTURE(name);
+    const auto clip = load_clip(name);
+    auto transcoder = make_transcoder();
+
+    const size_t frames = clip.size() / kFrameSize;
+    const auto input = std::span(clip).first(frames * kFrameSize);
+    std::vector<float> output;
+    output.reserve(input.size());
+    for (size_t index = 0; index < frames; ++index) {
+        const auto encoded = transcoder.encode(input.subspan(index * kFrameSize, kFrameSize));
+        REQUIRE(encoded);
+        const auto decoded = transcoder.decode(*encoded);
+        REQUIRE(decoded);
+        output.insert(output.end(), decoded->begin(), decoded->end());
+    }
+
+    // lossy and slightly delayed, so compare the whole clip's loudness rather than samples
+    CHECK(rms(output) > rms(input) * 0.8F);
+    CHECK(rms(output) < rms(input) * 1.25F);
 }
