@@ -17,7 +17,7 @@ Voice-controlled audio calls. Two browsers join a WebRTC call through a C++ back
 - **Docs never copy values that can change.** That means tunables, timings, ports, versions and limits. Point to the constant or file that holds them, and follow this rule when editing any AGENTS.md.
 - **Wire format lives in two places.** The structs in `backend/src/api/types.hpp` and the zod schemas in `frontend/src/types/index.ts` must match field for field. Change both together.
 - **Comments are short, simple and to the point.** One line where possible. Say *why*, not what the code already says. Don't comment obvious code. Leave existing comments as they are unless asked.
-- **Catch2 unit tests are only written when asked.** They go in `backend/tests/`. See [backend/AGENTS.md](backend/AGENTS.md#testing). The frontend has no tests, so check frontend changes by linting, building and running the app.
+- **Every new backend feature gets Catch2 unit tests**, written in the same change. They go in `backend/tests/`. See [backend/AGENTS.md](backend/AGENTS.md#testing). The frontend has no tests, so check frontend changes by linting, building and running the app.
 
 ## Git
 

@@ -31,7 +31,7 @@ ctest --preset clang++-debug                       # or ./out/build/clang++-debu
 ctest --preset clang++-debug-UB-A-L                # same tests under ASan/UBSan
 ```
 
-- Only write Catch2 unit tests when asked.
+- Write Catch2 unit tests for every new feature, in the same change.
 - Tests go in `tests/`, one `<Class>Tests.cpp` per class, with the class name as the tag (`[CommandParser]`).
 - Test the public behaviour: the normal case, edge cases, and error paths (the `std::unexpected` results).
 - Unit tests must not need Whisper models, a GPU, or the network. Split pure logic out so it can be tested on its own. `CommandParser` is the model to follow.
