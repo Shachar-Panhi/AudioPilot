@@ -150,7 +150,7 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/Bridge.cpp" "src/api/BridgeManager.cpp"
 "src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/NoiseSuppressor.cpp"
 "src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp"
-"src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp"
+"src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
 # whisper.cpp's GBNF parser is in its examples, not the library
@@ -205,6 +205,7 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/UtilsTests.cpp"
         "tests/BridgeTests.cpp"
         "tests/AgcTests.cpp"
+        "tests/AdaptiveAgcTests.cpp"
     )
     target_link_libraries(backend_tests PRIVATE audiopilot_core Catch2::Catch2WithMain)
     target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"
