@@ -22,6 +22,11 @@ namespace CAM::DSP {
         // -60dBFS. quieter frames are treated as silence and left alone, since dividing by ~0 explodes the gain
         static constexpr float kSilenceRms = 0.001F;
 
+        // for make_effect, which picks the effect by its settings type
+        struct Settings {
+            float target_rms_ = kDefaultTargetRms;
+        };
+
         // the target is clamped to (kSilenceRms, 1], the range an RMS level can usefully take
         explicit Agc(float target_rms = kDefaultTargetRms) noexcept;
 
