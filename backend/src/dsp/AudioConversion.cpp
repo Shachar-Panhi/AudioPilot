@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <format>
 
+#include <samplerate.h>
+
 namespace CAM::DSP {
 
     namespace {
@@ -40,6 +42,41 @@ namespace CAM::DSP {
                 kMaxDownmixLossDb));
         }
         return mono;
+    }
+
+    std::expected<std::vector<float>, std::string> resample(std::span<const float> mono, std::uint32_t from_rate,
+                                                            std::uint32_t to_rate) {
+        if (mono.empty()) {
+            return std::unexpected("resample: there are no samples");
+        }
+        if (from_rate == 0 || to_rate == 0) {
+            return std::unexpected(std::format("resample: can't convert {}Hz to {}Hz", from_rate, to_rate));
+        }
+        if (from_rate == to_rate) {
+            return std::vector<float>(mono.begin(), mono.end());
+        }
+
+        const double ratio = static_cast<double>(to_rate) / from_rate;
+        if (src_is_valid_ratio(ratio) == 0) {
+            return std::unexpected(
+                std::format("resample: libsamplerate can't convert {}Hz to {}Hz", from_rate, to_rate));
+        }
+
+        // room for every frame the ratio gives, plus one for rounding. the unused end is cut off below
+        std::vector<float> resampled(static_cast<size_t>(std::ceil(static_cast<double>(mono.size()) * ratio)) + 1);
+        SRC_DATA data{};
+        data.data_in = mono.data();
+        data.data_out = resampled.data();
+        data.input_frames = static_cast<long>(mono.size());
+        data.output_frames = static_cast<long>(resampled.size());
+        data.src_ratio = ratio;
+
+        // src_simple converts the whole buffer in one go, as the last of the input
+        if (const int error = src_simple(&data, SRC_SINC_BEST_QUALITY, 1); error != 0) {
+            return std::unexpected(std::format("resample: {}", src_strerror(error)));
+        }
+        resampled.resize(static_cast<size_t>(data.output_frames_gen));
+        return resampled;
     }
 
 } // namespace CAM::DSP
