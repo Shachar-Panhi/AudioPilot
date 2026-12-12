@@ -139,7 +139,19 @@ FetchContent_Declare(
     SOURCE_SUBDIR  no-cmake
 )
 
-FetchContent_MakeAvailable(boost libdatachannel spdlog glaze opus whisper kissfft libfvad dr_libs)
+# libsamplerate turns on its own tests through BUILD_TESTING, which only dependencies read. There is no use for them here
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(LIBSAMPLERATE_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(LIBSAMPLERATE_INSTALL OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    libsamplerate
+    GIT_REPOSITORY https://github.com/libsndfile/libsamplerate.git
+    GIT_TAG        0.2.2
+    GIT_SHALLOW    TRUE
+)
+
+FetchContent_MakeAvailable(boost libdatachannel spdlog glaze opus whisper kissfft libfvad dr_libs libsamplerate)
 
 # dr_wav is a single header. its implementation is compiled once here, outside src/, so our lint and warnings skip it
 set(DR_WAV_IMPLEMENTATION_FILE "${CMAKE_CURRENT_BINARY_DIR}/dr_wav.c")
@@ -149,7 +161,7 @@ target_include_directories(dr_wav SYSTEM PUBLIC "${dr_libs_SOURCE_DIR}")
 
 # whisper/ggml inference at -O0 is several times slower, which makes Debug builds unusable for testing STT latency.
 # keep the heavy third-party DSP/inference targets optimised in every configuration. our own code keeps the preset's flags.
-foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan ggml-cuda opus kissfft fvad dr_wav)
+foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan ggml-cuda opus kissfft fvad dr_wav samplerate)
     if(TARGET ${optimised_target})
         target_compile_options(${optimised_target} PRIVATE $<$<CONFIG:Debug>:-O2>)
     endif()
@@ -186,6 +198,7 @@ target_link_libraries(audiopilot_core PUBLIC
     kissfft::kissfft
     fvad
     dr_wav
+    SampleRate::samplerate
 )
 
 set(COMMAND_GRAMMAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/grammars")
