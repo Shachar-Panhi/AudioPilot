@@ -61,7 +61,7 @@ namespace {
     }
 
     // 16-bit PCM samples as little-endian bytes
-    std::vector<std::uint8_t> pcm16(std::initializer_list<std::int16_t> samples) {
+    std::vector<std::uint8_t> pcm16(std::span<const std::int16_t> samples) {
         std::vector<std::uint8_t> bytes;
         for (const std::int16_t sample : samples) {
             const auto bits = static_cast<std::uint16_t>(sample);
@@ -69,6 +69,15 @@ namespace {
             bytes.push_back(static_cast<std::uint8_t>(bits >> 8U));
         }
         return bytes;
+    }
+
+    std::vector<std::uint8_t> pcm16(std::initializer_list<std::int16_t> samples) {
+        return pcm16(std::span(samples.begin(), samples.size()));
+    }
+
+    // a second of the same 16-bit sample in every channel, at the given rate
+    std::vector<std::uint8_t> pcm16_second(std::uint32_t rate, std::uint32_t channels, std::int16_t sample) {
+        return pcm16(std::vector<std::int16_t>(static_cast<size_t>(rate) * channels, sample));
     }
 }
 
@@ -220,10 +229,49 @@ TEST_CASE("load_mixing_sample reads <name>.wav from the folder it's given", "[Mi
     SECTION("a missing file") {
         CHECK_FALSE(load_mixing_sample(dir, name));
     }
+}
 
-    SECTION("a file in another format") {
-        write_wav(file, wav_format(DR_WAVE_FORMAT_PCM, kCallChannels + 1, kCallRate, 16), pcm16({0, 0}));
-        CHECK_FALSE(load_mixing_sample(dir, name));
+TEST_CASE("load_mixing_sample converts other formats to the call's", "[MixingSampleLoader]") {
+    const auto dir = scratch_dir("mixing_conversion");
+    const auto name = CAM::API::CommandParser::kMixingObjects.front();
+    const auto file = dir / std::format("{}.wav", name);
+    // a common rate for downloaded sounds
+    constexpr std::uint32_t kStudioRate = 48000;
+    constexpr std::int16_t kHalfScale = 16384;
+
+    SECTION("stereo is mixed down to mono") {
+        write_wav(file, wav_format(DR_WAVE_FORMAT_PCM, 2, kCallRate, 16), pcm16({kHalfScale, 0, -kHalfScale, -kHalfScale}));
+        const auto sound = load_mixing_sample(dir, name);
+        REQUIRE(sound);
+        CHECK(*sound == std::vector<float>{0.25F, -0.5F});
+    }
+
+    SECTION("another rate is resampled to the call's") {
+        write_wav(file, wav_format(DR_WAVE_FORMAT_PCM, 1, kStudioRate, 16), pcm16_second(kStudioRate, 1, kHalfScale));
+        const auto sound = load_mixing_sample(dir, name);
+        REQUIRE(sound);
+        CHECK(sound->size() == kCallRate);
+    }
+
+    SECTION("stereo at another rate gets both") {
+        write_wav(file, wav_format(DR_WAVE_FORMAT_PCM, 2, kStudioRate, 16), pcm16_second(kStudioRate, 2, kHalfScale));
+        const auto sound = load_mixing_sample(dir, name);
+        REQUIRE(sound);
+        CHECK(sound->size() == kCallRate);
+    }
+
+    SECTION("more than 2 channels are rejected") {
+        write_wav(file, wav_format(DR_WAVE_FORMAT_PCM, 3, kCallRate, 16), pcm16({0, 0, 0}));
+        const auto sound = load_mixing_sample(dir, name);
+        REQUIRE_FALSE(sound);
+        CHECK_FALSE(sound.error().empty());
+    }
+
+    SECTION("stereo whose channels cancel out is rejected") {
+        write_wav(file, wav_format(DR_WAVE_FORMAT_PCM, 2, kCallRate, 16), pcm16({kHalfScale, -kHalfScale}));
+        const auto sound = load_mixing_sample(dir, name);
+        REQUIRE_FALSE(sound);
+        CHECK_FALSE(sound.error().empty());
     }
 }
 

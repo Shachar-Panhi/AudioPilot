@@ -77,9 +77,10 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - `read_wav()` reads PCM at any rate, bit depth and channel count, and rejects codecs stored as WAV (A-law, µ-law, ADPCM) as well as float WAVs. Files longer than `kMaxWavDurationSec` are rejected before they're read.
   - `read_call_wav()` also requires the call's format.
   - `load_mixing_sample()` loads the sound for `mixing <object>`, `<object>.wav` from the folder it's given. It only looks up names in `CommandParser::kMixingObjects`, so a name can't reach a file outside that folder. The backend's folder is `MIXING_SOUNDS_DIR`, set in `CMakeLists.txt`.
+  - `load_mixing_sample()` converts a file that isn't in the call's format: stereo is mixed down with `stereo_to_mono()` first, then another rate goes through `resample()`. Each step only runs when the file needs it. More than 2 channels are rejected. `read_call_wav()` stays strict on purpose, so a test clip in the wrong format fails instead of being converted.
   - They read files and allocate, so keep them off the RTP thread.
 - `src/dsp/sounds/` holds one `<object>.wav` per mixing object. The mixer loops them under the call, so a new sound must be:
-  - PCM in the call's format (mono at `OpusTranscoder::kSampleRate`), converted with ffmpeg, and no longer than `kMaxWavDurationSec`.
+  - PCM, no longer than `kMaxWavDurationSec`, and best converted to the call's format (mono at `OpusTranscoder::kSampleRate`) with ffmpeg. The loader converts channels and rate itself, but resampling slows loading and a stereo mix-down can leave the sound quieter than the others.
   - As loud as the others. Compare integrated loudness (LUFS) with ffmpeg's `ebur128` filter, not RMS, since RMS overrates low rumble.
   - Free of clicks where it wraps from its end back to its start. Crossfade the end into the start if it isn't.
   - dr_wav's implementation is compiled once, in the `dr_wav` target that `CMakeLists.txt` generates, so `src/` only includes `dr_wav.h`.
