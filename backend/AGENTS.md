@@ -1,6 +1,6 @@
 # Backend
 
-C++ (standard set by `CMAKE_CXX_STANDARD`), clang/clang++ only. All dependencies come from `FetchContent` in `CMakeLists.txt` (Boost asio/beast/uuid, libdatachannel, spdlog, glaze, opus, whisper.cpp, kissfft, libfvad, dr_wav from dr_libs). OpenSSL must be installed on the system.
+C++ (standard set by `CMAKE_CXX_STANDARD`), clang/clang++ only. All dependencies come from `FetchContent` in `CMakeLists.txt` (Boost asio/beast/uuid, libdatachannel, spdlog, glaze, opus, whisper.cpp, kissfft, libfvad, dr_wav from dr_libs, libsamplerate). OpenSSL must be installed on the system.
 
 ## Build and run
 
@@ -13,7 +13,8 @@ cmake --build out/build/clang++-debug
 ```
 
 - Other presets: `clang++-debug-UB-A-L` (ASan/UBSan/LSan), `clang++-debug-T` (TSan), `clang++-debug-M` (MSan), `clang++-cpu` / `clang++-vulkan` / `clang++-cuda` (force a Whisper backend), `clang++-release`.
-- `WHISPER_BACKEND=AUTO` picks Metal, then CUDA, then Vulkan, then CPU. whisper/ggml/opus/kissfft/libfvad are built optimised even in Debug, so don't remove that block.
+- `WHISPER_BACKEND=AUTO` picks Metal, then CUDA, then Vulkan, then CPU. whisper/ggml/opus/kissfft/libfvad/libsamplerate are built optimised even in Debug, so don't remove that block.
+- `BUILD_TESTING` is forced off because libsamplerate would otherwise add its own tests to `ctest`. Our tests are controlled by `AUDIOPILOT_BUILD_TESTS`.
 - Whisper models are gitignored and must be put in `backend/models/` by hand. The file names the build expects are in `WHISPER_MODEL_PATH` and `WHISPER_VAD_MODEL_PATH` in `CMakeLists.txt`.
 - **New `.cpp` files must be added by hand** in `CMakeLists.txt`, since there's no glob. Source files go in `add_library(audiopilot_core ...)`, and test files go in `add_executable(backend_tests ...)`. `backend` is only `main.cpp` linked against `audiopilot_core`.
 
@@ -71,6 +72,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - It isn't wired into the call yet. To change the sound, build a new `Mixer` off the RTP thread; it has no setters.
 - `src/dsp/AudioConversion.hpp` converts loaded audio toward the call's format. It runs at load time, off the RTP thread.
   - `stereo_to_mono()` averages each left/right pair, so it can't clip, but it can be up to ~3dB quieter than the channels. It fails when the channels cancel out (one roughly the other upside down), judged by `kMaxDownmixLossDb`. Only stereo is supported.
+  - `resample()` converts mono samples between sample rates with libsamplerate's best filter, which removes what's too high for the new rate instead of letting it fold back as noise. The same rate in and out returns a copy. The best filter is the slowest, and on long files the wait is noticeable, which matters if a sound is converted when its command arrives rather than in advance.
 - `src/dsp/MixingSampleLoader.hpp` loads WAV files with dr_wav into samples for the mixing effect. It's the only WAV reader, so don't parse WAV headers elsewhere.
   - `read_wav()` reads PCM at any rate, bit depth and channel count, and rejects codecs stored as WAV (A-law, µ-law, ADPCM) as well as float WAVs. Files longer than `kMaxWavDurationSec` are rejected before they're read.
   - `read_call_wav()` also requires the call's format.
