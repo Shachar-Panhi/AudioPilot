@@ -5,12 +5,17 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <numbers>
 #include <random>
+#include <span>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
+using CAM::DSP::resample;
 using CAM::DSP::rms;
 using CAM::DSP::stereo_to_mono;
 using CAM::DSP::to_db;
@@ -49,6 +54,40 @@ namespace {
             result.push_back(sample * scale);
         }
         return result;
+    }
+
+    constexpr auto kCallRate = static_cast<std::uint32_t>(CAM::API::OpusTranscoder::kSampleRate);
+    // common rates for downloaded sounds
+    constexpr std::uint32_t kStudioRate = 48000;
+    constexpr std::uint32_t kCdRate = 44100;
+    // a clear tone well inside what the call's rate can hold
+    constexpr float kToneHz = 1000.0F;
+
+    // a second of a sine wave
+    std::vector<float> sine(float frequency, std::uint32_t rate) {
+        std::vector<float> samples(rate);
+        for (size_t i = 0; i < samples.size(); ++i) {
+            samples[i] = kAmplitude * std::sin(2.0F * std::numbers::pi_v<float> * frequency * static_cast<float>(i) /
+                                               static_cast<float>(rate));
+        }
+        return samples;
+    }
+
+    // the middle half, away from the edges, where the filter has nothing to look at before the start or after the end
+    std::span<const float> middle(const std::vector<float>& samples) {
+        return std::span(samples).subspan(samples.size() / 4, samples.size() / 2);
+    }
+
+    // a tone's frequency, from how often it crosses zero: twice per cycle
+    float frequency_of(std::span<const float> samples, std::uint32_t rate) {
+        size_t crossings = 0;
+        for (size_t i = 1; i < samples.size(); ++i) {
+            if ((samples[i - 1] < 0.0F) != (samples[i] < 0.0F)) {
+                ++crossings;
+            }
+        }
+        const float seconds = static_cast<float>(samples.size()) / static_cast<float>(rate);
+        return static_cast<float>(crossings) / 2.0F / seconds;
     }
 }
 
@@ -115,4 +154,55 @@ TEST_CASE("Silent stereo turns into silent mono, not a cancellation", "[AudioCon
 TEST_CASE("Samples that aren't whole left/right pairs are rejected", "[AudioConversion]") {
     CHECK_FALSE(stereo_to_mono(std::vector<float>{}));
     CHECK_FALSE(stereo_to_mono(std::vector<float>{0.5F, 0.5F, 0.5F}));
+}
+
+TEST_CASE("Resampling to the same rate returns the samples as they were", "[AudioConversion]") {
+    const auto tone = sine(kToneHz, kCallRate);
+    const auto resampled = resample(tone, kCallRate, kCallRate);
+    REQUIRE(resampled);
+    CHECK(*resampled == tone);
+}
+
+TEST_CASE("A resampled second is a second at the new rate", "[AudioConversion]") {
+    for (const std::uint32_t from_rate : {kStudioRate, kCdRate, kCallRate / 2}) {
+        CAPTURE(from_rate);
+        const auto resampled = resample(sine(kToneHz, from_rate), from_rate, kCallRate);
+        REQUIRE(resampled);
+        CHECK(resampled->size() == kCallRate);
+    }
+}
+
+TEST_CASE("A tone keeps its pitch and level when resampled", "[AudioConversion]") {
+    // down from common file rates, and up from a lower one
+    for (const std::uint32_t from_rate : {kStudioRate, kCdRate, kCallRate / 2}) {
+        CAPTURE(from_rate);
+        const auto tone = sine(kToneHz, from_rate);
+        const auto resampled = resample(tone, from_rate, kCallRate);
+        REQUIRE(resampled);
+        CHECK_THAT(frequency_of(middle(*resampled), kCallRate), WithinRel(kToneHz, 0.01F));
+        CHECK_THAT(to_db(rms(middle(*resampled))) - to_db(rms(middle(tone))), WithinAbs(0.0, 0.1));
+    }
+}
+
+TEST_CASE("Tones too high for the new rate are filtered out instead of folding back", "[AudioConversion]") {
+    // above half the call's rate, so it can't be held at that rate. without filtering it would come back as a false
+    // lower tone at about the same level
+    constexpr float kTooHighHz = static_cast<float>(kCallRate) * 0.6F;
+    const auto tone = sine(kTooHighHz, kStudioRate);
+    const auto resampled = resample(tone, kStudioRate, kCallRate);
+    REQUIRE(resampled);
+    CHECK(to_db(rms(middle(*resampled))) - to_db(rms(middle(tone))) < -60.0F);
+}
+
+TEST_CASE("Samples or rates that can't be resampled are rejected", "[AudioConversion]") {
+    const auto tone = sine(kToneHz, kCallRate);
+
+    CHECK_FALSE(resample(std::vector<float>{}, kStudioRate, kCallRate));
+    CHECK_FALSE(resample(tone, 0, kCallRate));
+    CHECK_FALSE(resample(tone, kCallRate, 0));
+
+    // libsamplerate can't change the rate by this much
+    const auto too_far = resample(tone, kCallRate, 1);
+    REQUIRE_FALSE(too_far);
+    CHECK_FALSE(too_far.error().empty());
 }
