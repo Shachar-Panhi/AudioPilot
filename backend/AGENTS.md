@@ -65,6 +65,10 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - It isn't wired into the call yet. The bridge still forwards RTP packets without decoding them.
 - Build effects with `make_effect` (`src/dsp/EffectFactory.hpp`), not their constructors or `create()`. Pass an `EffectType` for the default settings, or an `EffectSettings` variant, whose alternative picks the effect. It returns a `unique_ptr<Effect>` or the error. Controls outside `Effect`, like `AdaptiveAgc::set_level()`, still need the concrete type.
   - A new effect gets a `Settings` struct, an `EffectType` value, an alternative in `EffectSettings`, a `build()` overload and a `switch` case in `EffectFactory.cpp`, and tests in `EffectFactoryTests.cpp`.
+- `Mixer` (`src/dsp/Mixer.hpp`) is the effect for `mixing <object>`. It adds a looping sound to every frame at a gain, carrying on where the last frame stopped, and soft clips the sum.
+  - Its `Settings` hold the samples, so it never reads files. Load them first with `load_mixing_sample()`. `make_effect(EffectType::kMixer)` fails, since there's no default sound.
+  - `soft_clip()` leaves samples up to `kSoftClipKnee` alone and bends louder ones toward ±1 with tanh, so normal speech isn't touched. The knee and the default gain are constants in that header.
+  - It isn't wired into the call yet. To change the sound, build a new `Mixer` off the RTP thread; it has no setters.
 - `src/dsp/MixingSampleLoader.hpp` loads WAV files with dr_wav into samples for the mixing effect. It's the only WAV reader, so don't parse WAV headers elsewhere.
   - `read_wav()` reads PCM at any rate, bit depth and channel count, and rejects codecs stored as WAV (A-law, µ-law, ADPCM) as well as float WAVs. Files longer than `kMaxWavDurationSec` are rejected before they're read.
   - `read_call_wav()` also requires the call's format.
