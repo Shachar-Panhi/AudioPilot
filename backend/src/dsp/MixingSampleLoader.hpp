@@ -29,8 +29,10 @@ namespace CAM::DSP {
     // read_wav for a file that's already in the call's format, mono at OpusTranscoder::kSampleRate. fails otherwise
     [[nodiscard]] std::expected<std::vector<float>, std::string> read_call_wav(const std::filesystem::path& path);
 
-    // the sound for "mixing <name>": read_call_wav of <sounds_dir>/<name>.wav. only names in
-    // CommandParser::kMixingObjects are looked up, so a name can't reach a file outside sounds_dir
+    // the sound for "mixing <name>": <sounds_dir>/<name>.wav in the call's format. a stereo file is mixed down with
+    // stereo_to_mono and another rate is converted with resample. fails like read_wav, on more than 2 channels, and
+    // when a conversion fails. only names in CommandParser::kMixingObjects are looked up, so a name can't reach a
+    // file outside sounds_dir
     [[nodiscard]] std::expected<std::vector<float>, std::string>
     load_mixing_sample(const std::filesystem::path& sounds_dir, std::string_view name);
 
