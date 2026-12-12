@@ -20,6 +20,14 @@ namespace CAM::DSP {
         EffectResult build(const AdaptiveAgc::Settings& settings) {
             return AdaptiveAgc::create(settings);
         }
+
+        EffectResult build(const Mixer::Settings& settings) {
+            auto mixer = Mixer::create(settings);
+            if (!mixer) {
+                return std::unexpected(std::move(mixer.error()));
+            }
+            return std::make_unique<Mixer>(std::move(*mixer));
+        }
     } // namespace
 
     EffectResult make_effect(const EffectSettings& settings) {
@@ -30,6 +38,7 @@ namespace CAM::DSP {
         switch (type) {
             case EffectType::kAgc: return make_effect(Agc::Settings{});
             case EffectType::kAdaptiveAgc: return make_effect(AdaptiveAgc::Settings{});
+            case EffectType::kMixer: return make_effect(Mixer::Settings{});
         }
         return std::unexpected("unknown effect type " + std::to_string(std::to_underlying(type)));
     }
