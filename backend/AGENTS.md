@@ -1,6 +1,6 @@
 # Backend
 
-C++ (standard set by `CMAKE_CXX_STANDARD`), clang/clang++ only. All dependencies come from `FetchContent` in `CMakeLists.txt` (Boost asio/beast/uuid, libdatachannel, spdlog, glaze, opus, whisper.cpp, kissfft, libfvad). OpenSSL must be installed on the system.
+C++ (standard set by `CMAKE_CXX_STANDARD`), clang/clang++ only. All dependencies come from `FetchContent` in `CMakeLists.txt` (Boost asio/beast/uuid, libdatachannel, spdlog, glaze, opus, whisper.cpp, kissfft, libfvad, dr_wav from dr_libs). OpenSSL must be installed on the system.
 
 ## Build and run
 
@@ -37,8 +37,9 @@ ctest --preset clang++-debug-UB-A-L                # same tests under ASan/UBSan
 - Unit tests must not need Whisper models, a GPU, or the network. Split pure logic out so it can be tested on its own. `CommandParser` is the model to follow.
 - Build test inputs from the class's constants (`CommandParser::kMaxAgc`, `OpusTranscoder::kSampleRate`), not copied numbers, so retuning doesn't break tests.
 - Generated test signals use fixed seeds so runs are repeatable.
-- Recorded clips live in `tests/data/`. Load them with `load_wav(test_data_path("<name>.wav"))` from `tests/WavLoader.hpp`. `TEST_DATA_DIR` is set in `CMakeLists.txt`, so tests run from any directory.
-- New clips must be exported the way `load_wav` expects (see its comment): 16-bit PCM mono at `OpusTranscoder::kSampleRate`, with no metadata.
+- Recorded clips live in `tests/data/`. Load them with `load_wav(test_data_path("<name>.wav"))` from `tests/WavLoader.hpp`, which reads them with the backend's own `read_call_wav`. `TEST_DATA_DIR` is set in `CMakeLists.txt`, so tests run from any directory.
+- New clips must be PCM in the call's format (mono at `OpusTranscoder::kSampleRate`). `MixingSampleLoaderTests.cpp` loads every clip in `tests/data/`, so one in the wrong format fails there.
+- Tests that need files of their own write them under `TEST_OUTPUT_DIR` (in the build folder), in a subfolder per test case, since ctest runs test cases in parallel.
 - Tests don't hard-code timings inside clips, so a clip can be re-recorded as long as it keeps its shape: `speech_noisy.wav` starts with fan only, long enough for the noise reference `NoiseSuppressorTests.cpp` takes, and was recorded with the same fan setup as `noise_fan.wav`. Each `*_quiet_loud.wav` has one command said quietly, then loudly, with the longest pause of the clip between the two (`AdaptiveAgcTests.cpp` splits the clip there).
 - `tests/.clang-tidy` turns off checks that Catch2's macros trip. Ask before adding to it, and don't use `NOLINT` instead.
 
@@ -64,6 +65,16 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - It isn't wired into the call yet. The bridge still forwards RTP packets without decoding them.
 - Build effects with `make_effect` (`src/dsp/EffectFactory.hpp`), not their constructors or `create()`. Pass an `EffectType` for the default settings, or an `EffectSettings` variant, whose alternative picks the effect. It returns a `unique_ptr<Effect>` or the error. Controls outside `Effect`, like `AdaptiveAgc::set_level()`, still need the concrete type.
   - A new effect gets a `Settings` struct, an `EffectType` value, an alternative in `EffectSettings`, a `build()` overload and a `switch` case in `EffectFactory.cpp`, and tests in `EffectFactoryTests.cpp`.
+- `src/dsp/MixingSampleLoader.hpp` loads WAV files with dr_wav into samples for the mixing effect. It's the only WAV reader, so don't parse WAV headers elsewhere.
+  - `read_wav()` reads PCM at any rate, bit depth and channel count, and rejects codecs stored as WAV (A-law, µ-law, ADPCM) as well as float WAVs. Files longer than `kMaxWavDurationSec` are rejected before they're read.
+  - `read_call_wav()` also requires the call's format.
+  - `load_mixing_sample()` loads the sound for `mixing <object>`, `<object>.wav` from the folder it's given. It only looks up names in `CommandParser::kMixingObjects`, so a name can't reach a file outside that folder. The backend's folder is `MIXING_SOUNDS_DIR`, set in `CMakeLists.txt`.
+  - They read files and allocate, so keep them off the RTP thread.
+- `src/dsp/sounds/` holds one `<object>.wav` per mixing object. The mixer loops them under the call, so a new sound must be:
+  - PCM in the call's format (mono at `OpusTranscoder::kSampleRate`), converted with ffmpeg, and no longer than `kMaxWavDurationSec`.
+  - As loud as the others. Compare integrated loudness (LUFS) with ffmpeg's `ebur128` filter, not RMS, since RMS overrates low rumble.
+  - Free of clicks where it wraps from its end back to its start. Crossfade the end into the start if it isn't.
+  - dr_wav's implementation is compiled once, in the `dr_wav` target that `CMakeLists.txt` generates, so `src/` only includes `dr_wav.h`.
 - Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/dsp/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
 - `main.cpp` builds `STTHandler`, the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
@@ -77,7 +88,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - `CommandParser` turns a Whisper transcript into a canonical command such as `reset`, `agc <level>`, `mixing <object>` or `pitch <offset>`. The exact forms and ranges are documented in `CommandParser.hpp`.
 - `grammars/commands.gbnf` (strict) and `commands-flexible.gbnf` limit what Whisper can output. `main.cpp` picks which one is used.
 - **When the vocabulary changes, keep these in sync:**
-  - New mixing object: add it to `CommandParser::kMixingObjects` and both `.gbnf` files. The Whisper prompt picks it up from `kMixingObjects` automatically.
+  - New mixing object: add it to `CommandParser::kMixingObjects` and both `.gbnf` files, and add its sound as `src/dsp/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.
   - New command or changed limit: update the parser, both `.gbnf` files, and the hardcoded example lines in `CommandParser::whisper_prompt()`.
 
 ## Do not edit

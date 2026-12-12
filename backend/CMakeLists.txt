@@ -130,11 +130,26 @@ FetchContent_Declare(
     GIT_TAG        532ab666c20d3cfda38bca63abbb0f152706c369
 )
 
-FetchContent_MakeAvailable(boost libdatachannel spdlog glaze opus whisper kissfft libfvad)
+# only downloaded: dr_libs' own CMakeLists builds its tests and has no library target to link
+FetchContent_Declare(
+    dr_libs
+    GIT_REPOSITORY https://github.com/mackron/dr_libs.git
+    GIT_TAG        wav-0.14.6
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  no-cmake
+)
+
+FetchContent_MakeAvailable(boost libdatachannel spdlog glaze opus whisper kissfft libfvad dr_libs)
+
+# dr_wav is a single header. its implementation is compiled once here, outside src/, so our lint and warnings skip it
+set(DR_WAV_IMPLEMENTATION_FILE "${CMAKE_CURRENT_BINARY_DIR}/dr_wav.c")
+file(CONFIGURE OUTPUT "${DR_WAV_IMPLEMENTATION_FILE}" CONTENT "#define DR_WAV_IMPLEMENTATION\n#include \"dr_wav.h\"\n")
+add_library(dr_wav STATIC "${DR_WAV_IMPLEMENTATION_FILE}")
+target_include_directories(dr_wav SYSTEM PUBLIC "${dr_libs_SOURCE_DIR}")
 
 # whisper/ggml inference at -O0 is several times slower, which makes Debug builds unusable for testing STT latency.
 # keep the heavy third-party DSP/inference targets optimised in every configuration. our own code keeps the preset's flags.
-foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan ggml-cuda opus kissfft fvad)
+foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan ggml-cuda opus kissfft fvad dr_wav)
     if(TARGET ${optimised_target})
         target_compile_options(${optimised_target} PRIVATE $<$<CONFIG:Debug>:-O2>)
     endif()
@@ -151,6 +166,7 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/NoiseSuppressor.cpp"
 "src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp"
 "src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
+"src/dsp/MixingSampleLoader.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
 # whisper.cpp's GBNF parser is in its examples, not the library
@@ -169,9 +185,12 @@ target_link_libraries(audiopilot_core PUBLIC
     whisper
     kissfft::kissfft
     fvad
+    dr_wav
 )
 
 set(COMMAND_GRAMMAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/grammars")
+# the sounds "mixing <object>" plays, one <object>.wav per CommandParser::kMixingObjects
+set(MIXING_SOUNDS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/sounds")
 
 add_executable(backend "src/main.cpp")
 target_link_libraries(backend PRIVATE audiopilot_core)
@@ -179,6 +198,7 @@ target_compile_definitions(backend PRIVATE
     WHISPER_MODEL_PATH="${CMAKE_CURRENT_SOURCE_DIR}/models/ggml-base.en.bin"
     WHISPER_VAD_MODEL_PATH="${CMAKE_CURRENT_SOURCE_DIR}/models/ggml-silero-v5.1.2.bin"
     COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"
+    MIXING_SOUNDS_DIR="${MIXING_SOUNDS_DIR}"
 )
 
 option(AUDIOPILOT_BUILD_TESTS "Build the Catch2 unit tests" ON)
@@ -207,10 +227,13 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/AgcTests.cpp"
         "tests/AdaptiveAgcTests.cpp"
         "tests/EffectFactoryTests.cpp"
+        "tests/MixingSampleLoaderTests.cpp"
     )
     target_link_libraries(backend_tests PRIVATE audiopilot_core Catch2::Catch2WithMain)
     target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"
-        TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+        MIXING_SOUNDS_DIR="${MIXING_SOUNDS_DIR}"
+        TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+        TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/test_output")
 
     catch_discover_tests(backend_tests)
 endif()
