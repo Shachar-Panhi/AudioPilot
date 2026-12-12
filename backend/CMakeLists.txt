@@ -166,6 +166,7 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/NoiseSuppressor.cpp"
 "src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp"
 "src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
+"src/dsp/MixingSampleLoader.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
 # whisper.cpp's GBNF parser is in its examples, not the library
@@ -188,6 +189,8 @@ target_link_libraries(audiopilot_core PUBLIC
 )
 
 set(COMMAND_GRAMMAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/grammars")
+# the sounds "mixing <object>" plays, one <object>.wav per CommandParser::kMixingObjects
+set(MIXING_SOUNDS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/sounds")
 
 add_executable(backend "src/main.cpp")
 target_link_libraries(backend PRIVATE audiopilot_core)
@@ -195,6 +198,7 @@ target_compile_definitions(backend PRIVATE
     WHISPER_MODEL_PATH="${CMAKE_CURRENT_SOURCE_DIR}/models/ggml-base.en.bin"
     WHISPER_VAD_MODEL_PATH="${CMAKE_CURRENT_SOURCE_DIR}/models/ggml-silero-v5.1.2.bin"
     COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"
+    MIXING_SOUNDS_DIR="${MIXING_SOUNDS_DIR}"
 )
 
 option(AUDIOPILOT_BUILD_TESTS "Build the Catch2 unit tests" ON)
@@ -223,10 +227,13 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/AgcTests.cpp"
         "tests/AdaptiveAgcTests.cpp"
         "tests/EffectFactoryTests.cpp"
+        "tests/MixingSampleLoaderTests.cpp"
     )
     target_link_libraries(backend_tests PRIVATE audiopilot_core Catch2::Catch2WithMain)
     target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"
-        TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+        MIXING_SOUNDS_DIR="${MIXING_SOUNDS_DIR}"
+        TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+        TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/test_output")
 
     catch_discover_tests(backend_tests)
 endif()
