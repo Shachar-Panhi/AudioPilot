@@ -4,6 +4,7 @@
 #include "dsp/AudioMetrics.hpp"
 #include "dsp/Effect.hpp"
 #include "dsp/EffectFactory.hpp"
+#include "dsp/Mixer.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -21,6 +22,7 @@ using CAM::DSP::Effect;
 using CAM::DSP::EffectSettings;
 using CAM::DSP::EffectType;
 using CAM::DSP::make_effect;
+using CAM::DSP::Mixer;
 using CAM::DSP::rms;
 
 namespace {
@@ -62,6 +64,13 @@ TEST_CASE("Settings build the effect they belong to, with those settings", "[Eff
 
     auto adaptive_agc = build(AdaptiveAgc::Settings{.target_rms_ = AdaptiveAgc::kMaxTargetRms});
     CHECK(as<AdaptiveAgc>(*adaptive_agc).target_rms() == AdaptiveAgc::kMaxTargetRms);
+
+    // the sound arrives too: mixed into silence, it comes out as is
+    const std::vector<float> sound = {0.1F, -0.1F};
+    auto mixer = build(Mixer::Settings{.samples_ = sound, .gain_ = 1.0F});
+    std::vector<float> frame(sound.size(), 0.0F);
+    mixer->process(frame);
+    CHECK(frame == sound);
 }
 
 TEST_CASE("A built effect processes audio through the Effect interface", "[EffectFactory]") {
@@ -87,4 +96,10 @@ TEST_CASE("Settings an effect can't be built with are rejected", "[EffectFactory
     const auto adaptive_agc = make_effect(AdaptiveAgc::Settings{.attack_ms_ = -1.0F});
     REQUIRE_FALSE(adaptive_agc);
     CHECK_FALSE(adaptive_agc.error().empty());
+
+    // and Mixer::create's, including for EffectType::kMixer, whose default settings have no sound
+    CHECK_FALSE(make_effect(Mixer::Settings{.samples_ = {0.1F}, .gain_ = kNan}));
+    const auto mixer = make_effect(EffectType::kMixer);
+    REQUIRE_FALSE(mixer);
+    CHECK_FALSE(mixer.error().empty());
 }
