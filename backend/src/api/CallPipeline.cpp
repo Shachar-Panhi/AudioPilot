@@ -1,30 +1,40 @@
 #include "CallPipeline.hpp"
 #include "../ThirdParty/RtpCpp/RtpPacket.hpp"
 #include "PeerConnection.hpp"
+#include "dsp/EffectFactory.hpp"
 
 #include <algorithm>
 #include <format>
 #include <spdlog/spdlog.h>
+#include <type_traits>
 #include <utility>
 
 namespace CAM::API {
 
     namespace {
-        std::string_view effect_name(const SetAgc& /*command*/) { return "AGC"; }
         std::string_view effect_name(const SetPitch& /*command*/) { return "Pitch shift"; }
         std::string_view effect_name(const SetMixing& /*command*/) { return "Mixing"; }
         std::string_view effect_name(const ResetEffects& /*command*/) { return "Reset"; }
     }
 
-    CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder) noexcept
-        : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)) {}
+    CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder,
+                               std::unique_ptr<DSP::AdaptiveAgc> agc) noexcept
+        : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)), agc_(std::move(agc)) {}
 
     std::expected<std::unique_ptr<CallPipeline>, std::string> CallPipeline::create(std::string session_id) {
         auto transcoder = OpusTranscoder::create();
         if (!transcoder) {
             return std::unexpected("CallPipeline: failed to create OpusTranscoder - " + transcoder.error());
         }
-        return std::unique_ptr<CallPipeline>(new CallPipeline(std::move(session_id), std::move(*transcoder)));
+        auto agc = DSP::make_effect_as<DSP::AdaptiveAgc>(DSP::AdaptiveAgc::Settings{});
+        if (!agc) {
+            return std::unexpected("CallPipeline: failed to create the AGC - " + agc.error());
+        }
+        // every effect starts off
+        (*agc)->set_level(0);
+
+        return std::unique_ptr<CallPipeline>(
+            new CallPipeline(std::move(session_id), std::move(*transcoder), std::move(*agc)));
     }
 
     std::optional<rtc::binary> CallPipeline::process(const rtc::binary& packet, bool mute_voice) {
@@ -48,8 +58,11 @@ namespace CAM::API {
         }
 
         // the first packet after PTT still holds the last few ms said during it (Opus lookahead)
-        const Frame frame = decode_voice(rtp.payload(), mute_voice || was_muted_);
+        Frame frame = decode_voice(rtp.payload(), mute_voice || was_muted_);
         was_muted_ = mute_voice;
+
+        // first, so it levels only the partner's voice. it holds its gain through PTT's silence
+        agc_->process(frame);
 
         const auto encoded = transcoder_.encode(frame);
         if (!encoded) {
@@ -84,8 +97,22 @@ namespace CAM::API {
     }
 
     std::expected<void, std::string> CallPipeline::apply_command(const EffectCommand& command) {
-        // each effect takes over its command once it's in the pipeline
-        const auto name = std::visit([](const auto& alternative) { return effect_name(alternative); }, command);
-        return std::unexpected(std::format("{} isn't available yet", name));
+        return std::visit(
+            [this](const auto& alternative) -> std::expected<void, std::string> {
+                using Command = std::decay_t<decltype(alternative)>;
+                if constexpr (std::is_same_v<Command, SetAgc>) {
+                    set_agc_level(alternative.level_);
+                    return {};
+                } else {
+                    // each effect takes over its command once it's in the pipeline
+                    return std::unexpected(std::format("{} isn't available yet", effect_name(alternative)));
+                }
+            },
+            command);
+    }
+
+    void CallPipeline::set_agc_level(int level) {
+        agc_->set_level(level);
+        effects_.agc_ = level > 0 ? std::optional(level) : std::nullopt;
     }
 }
