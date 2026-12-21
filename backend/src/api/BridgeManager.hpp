@@ -12,7 +12,8 @@
 namespace CAM::API {
     class BridgeManager {
     public:
-        BridgeManager(std::shared_ptr<STTHandler> stt_handler, PTTHandler::TranscriptCallback on_transcript);
+        BridgeManager(std::shared_ptr<STTHandler> stt_handler, PTTHandler::TranscriptCallback on_transcript,
+                      std::shared_ptr<const DSP::MixingSamples> mixing_samples);
 
         void create_bridge(const std::shared_ptr<PeerConnection>& pc1,
                            const std::shared_ptr<PeerConnection>& pc2,
@@ -35,6 +36,7 @@ namespace CAM::API {
     private:
         std::shared_ptr<STTHandler> stt_handler_;
         PTTHandler::TranscriptCallback on_transcript_;
+        std::shared_ptr<const DSP::MixingSamples> mixing_samples_;
         std::unordered_map<std::string, std::shared_ptr<Bridge>> bridged_sessions_;
     };
 }
