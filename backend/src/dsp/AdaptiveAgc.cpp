@@ -11,7 +11,7 @@
 namespace CAM::DSP {
 
     namespace {
-        // the target while the AGC is off
+        // the strength while the AGC is off
         constexpr float kOff = 0.0F;
 
         // this close to the desired gain (~0.01dB), the gain snaps onto it. far too small to hear, and it lets a
@@ -76,13 +76,16 @@ namespace CAM::DSP {
         // capped, since only reaching kMinSpeechFrames matters
         speech_frames_ = is_speech(frame, level) ? std::min(speech_frames_ + 1, kMinSpeechFrames) : 0;
         const float target = target_rms_.load(std::memory_order_relaxed);
+        const float strength = strength_.load(std::memory_order_relaxed);
 
         // without speech the gain is held, so pauses and background noise aren't boosted
         float desired = gain_;
-        if (target == kOff) {
+        if (strength == kOff) {
             desired = 1.0F;
         } else if (speech_frames_ == kMinSpeechFrames) {
-            desired = std::clamp(target / level, Agc::kMinGain, Agc::kMaxGain);
+            // the gain that would reach the target, taken only part of the way in dB. limited after, so a weaker
+            // AGC still gets its share of a correction that's beyond the limits
+            desired = std::clamp(std::pow(target / level, strength), Agc::kMinGain, Agc::kMaxGain);
         }
         move_gain_toward(desired);
 
@@ -99,13 +102,8 @@ namespace CAM::DSP {
     }
 
     void AdaptiveAgc::set_level(int level) noexcept {
-        if (level <= 0) {
-            target_rms_.store(kOff, std::memory_order_relaxed);
-            return;
-        }
-        // equal ratios between neighbouring targets are equal steps in dB
-        const float position = static_cast<float>(std::min(level, kMaxLevel)) / static_cast<float>(kMaxLevel);
-        set_target_rms(kMinTargetRms * std::pow(kMaxTargetRms / kMinTargetRms, position));
+        const float strength = static_cast<float>(std::clamp(level, 0, kMaxLevel)) / static_cast<float>(kMaxLevel);
+        strength_.store(strength, std::memory_order_relaxed);
     }
 
     void AdaptiveAgc::set_target_rms(float target_rms) noexcept {
