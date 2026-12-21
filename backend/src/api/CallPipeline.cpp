@@ -1,6 +1,7 @@
 #include "CallPipeline.hpp"
 #include "../ThirdParty/RtpCpp/RtpPacket.hpp"
 #include "PeerConnection.hpp"
+#include "dsp/AudioMetrics.hpp"
 #include "dsp/EffectFactory.hpp"
 
 #include <algorithm>
@@ -13,15 +14,25 @@ namespace CAM::API {
 
     namespace {
         std::string_view effect_name(const SetPitch& /*command*/) { return "Pitch shift"; }
-        std::string_view effect_name(const SetMixing& /*command*/) { return "Mixing"; }
         std::string_view effect_name(const ResetEffects& /*command*/) { return "Reset"; }
+
+        // null if the sound didn't load, or no sounds were given
+        std::shared_ptr<const std::vector<float>> find_sound(const DSP::MixingSamples* samples, std::string_view object) {
+            if (samples == nullptr) {
+                return nullptr;
+            }
+            const auto found = samples->sounds_.find(object);
+            return found == samples->sounds_.end() ? nullptr : found->second;
+        }
     }
 
-    CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder,
-                               std::unique_ptr<DSP::AdaptiveAgc> agc) noexcept
-        : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)), agc_(std::move(agc)) {}
+    CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::AdaptiveAgc> agc,
+                               std::shared_ptr<const DSP::MixingSamples> mixing_samples) noexcept
+        : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)), agc_(std::move(agc)),
+          mixing_samples_(std::move(mixing_samples)) {}
 
-    std::expected<std::unique_ptr<CallPipeline>, std::string> CallPipeline::create(std::string session_id) {
+    std::expected<std::unique_ptr<CallPipeline>, std::string>
+    CallPipeline::create(std::string session_id, std::shared_ptr<const DSP::MixingSamples> mixing_samples) {
         auto transcoder = OpusTranscoder::create();
         if (!transcoder) {
             return std::unexpected("CallPipeline: failed to create OpusTranscoder - " + transcoder.error());
@@ -33,8 +44,8 @@ namespace CAM::API {
         // every effect starts off
         (*agc)->set_level(0);
 
-        return std::unique_ptr<CallPipeline>(
-            new CallPipeline(std::move(session_id), std::move(*transcoder), std::move(*agc)));
+        return std::unique_ptr<CallPipeline>(new CallPipeline(std::move(session_id), std::move(*transcoder),
+                                                              std::move(*agc), std::move(mixing_samples)));
     }
 
     std::optional<rtc::binary> CallPipeline::process(const rtc::binary& packet, bool mute_voice) {
@@ -61,8 +72,19 @@ namespace CAM::API {
         Frame frame = decode_voice(rtp.payload(), mute_voice || was_muted_);
         was_muted_ = mute_voice;
 
+        // decided before the AGC, whose boost held through a pause could lift silence over the threshold
+        const bool silent = DSP::rms(frame) < kSilenceRms;
+
         // first, so it levels only the partner's voice. it holds its gain through PTT's silence
         agc_->process(frame);
+
+        // the sound plays only under the partner's audio, so silence stays silent and the sound waits where it was
+        if (!silent) {
+            const std::scoped_lock lock(mixer_mutex_);
+            if (mixer_) {
+                mixer_->process(frame);
+            }
+        }
 
         const auto encoded = transcoder_.encode(frame);
         if (!encoded) {
@@ -103,6 +125,8 @@ namespace CAM::API {
                 if constexpr (std::is_same_v<Command, SetAgc>) {
                     set_agc_level(alternative.level_);
                     return {};
+                } else if constexpr (std::is_same_v<Command, SetMixing>) {
+                    return set_mixing(alternative.object_);
                 } else {
                     // each effect takes over its command once it's in the pipeline
                     return std::unexpected(std::format("{} isn't available yet", effect_name(alternative)));
@@ -114,5 +138,28 @@ namespace CAM::API {
     void CallPipeline::set_agc_level(int level) {
         agc_->set_level(level);
         effects_.agc_ = level > 0 ? std::optional(level) : std::nullopt;
+    }
+
+    std::expected<void, std::string> CallPipeline::set_mixing(std::string_view object) {
+        const auto unavailable = std::format("The {} sound isn't available", object);
+        auto sound = find_sound(mixing_samples_.get(), object);
+        if (!sound) {
+            return std::unexpected(unavailable);
+        }
+
+        // a new mixer each time, so the same sound starts over. built here, outside the lock
+        auto mixer = DSP::make_effect(DSP::Mixer::Settings{.samples_ = std::move(sound)});
+        if (!mixer) {
+            spdlog::error("[{}] Call: {}", session_id_, mixer.error());
+            return std::unexpected(unavailable);
+        }
+        {
+            const std::scoped_lock lock(mixer_mutex_);
+            std::swap(mixer_, *mixer);
+        }
+        // *mixer now holds the old one, freed here on the io thread instead of on the RTP thread
+
+        effects_.mixing_ = object;
+        return {};
     }
 }

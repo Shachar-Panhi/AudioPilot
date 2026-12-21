@@ -3,12 +3,15 @@
 #include "CommandRouter.hpp"
 #include "OpusTranscoder.hpp"
 #include "dsp/AdaptiveAgc.hpp"
+#include "dsp/Effect.hpp"
+#include "dsp/MixingSampleLoader.hpp"
 #include <rtc/rtc.hpp>
 
 #include <array>
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -29,8 +32,15 @@ namespace CAM::API {
     // process() runs on the source's libdatachannel thread, one packet at a time
     class CallPipeline {
     public:
-        // session_id is the source user's, for the logs
-        static std::expected<std::unique_ptr<CallPipeline>, std::string> create(std::string session_id);
+        // -100dBFS. a quieter frame counts as silence, which gets no mixing sound. Opus decodes digital silence (PTT, or
+        // a muted mic) to about -110dBFS rather than exactly 0, and a room heard through a mic should be well above
+        // this. check on a real call that the sound doesn't cut in and out in a quiet room
+        static constexpr float kSilenceRms = 1e-5F;
+
+        // session_id is the source user's, for the logs. mixing_samples are the sounds "mixing <object>" can play,
+        // and null means none can
+        static std::expected<std::unique_ptr<CallPipeline>, std::string>
+        create(std::string session_id, std::shared_ptr<const DSP::MixingSamples> mixing_samples);
 
         ~CallPipeline() = default;
 
@@ -56,15 +66,22 @@ namespace CAM::API {
     private:
         using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
 
-        CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::AdaptiveAgc> agc) noexcept;
+        CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::AdaptiveAgc> agc,
+                     std::shared_ptr<const DSP::MixingSamples> mixing_samples) noexcept;
 
         Frame decode_voice(std::span<const uint8_t> payload, bool mute_voice);
         void set_agc_level(int level);
+        std::expected<void, std::string> set_mixing(std::string_view object);
 
         std::string session_id_;
         OpusTranscoder transcoder_; // its own, since Opus carries state from one packet to the next
         bool was_muted_ = false;
         std::unique_ptr<DSP::AdaptiveAgc> agc_; // never replaced, since its level can be set while process() runs
+        std::shared_ptr<const DSP::MixingSamples> mixing_samples_;
+
+        // swapped by commands while process() uses it, so both hold the lock, only briefly
+        std::mutex mixer_mutex_;
+        std::unique_ptr<DSP::Effect> mixer_; // null while nothing is mixed in
         EffectState effects_; // changed by apply_command() as effects join the pipeline
     };
 }
