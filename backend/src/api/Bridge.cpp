@@ -112,6 +112,26 @@ namespace CAM::API {
         }
     }
 
+    CallPipeline* Bridge::incoming_pipeline(const std::string& session_id) {
+        // pipelines are named after whose voice they carry, so a user's incoming one is their partner's
+        if (session_id == session1_id_) {
+            return pipeline2_.get();
+        }
+        if (session_id == session2_id_) {
+            return pipeline1_.get();
+        }
+        return nullptr;
+    }
+
+    std::expected<void, std::string> Bridge::apply_command(const std::string& session_id,
+                                                           const EffectCommand& command) {
+        auto* pipeline = incoming_pipeline(session_id);
+        if (pipeline == nullptr) {
+            return std::unexpected("there's no call audio to change");
+        }
+        return pipeline->apply_command(command);
+    }
+
     const std::string& Bridge::get_session1() const {
         return session1_id_;
     }
