@@ -208,7 +208,8 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
 
     appendLog('Requesting microphone access...', 'system');
     const micPromise = navigator.mediaDevices.getUserMedia({ 
-      audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true } 
+      // the browser's AGC off: the server levels each listener's incoming voice, and two AGCs in a row fight
+      audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false } 
     }).then(stream => {
       if (!pcRef.current) {
         stream.getTracks().forEach((track) => track.stop());
