@@ -3,6 +3,7 @@
 #include "Bridge.hpp"
 #include "STTHandler.hpp"
 
+#include <expected>
 #include <unordered_map>
 #include <memory>
 #include <string>
@@ -22,6 +23,9 @@ namespace CAM::API {
         std::string get_partner(const std::string& session_id) const;
 
         bool set_ptt(const std::string& session_id, bool active);
+
+        // changes how the speaker hears their partner. fails if they aren't in a call
+        std::expected<void, std::string> apply_command(const std::string& session_id, const EffectCommand& command);
 
     private:
         std::shared_ptr<STTHandler> stt_handler_;

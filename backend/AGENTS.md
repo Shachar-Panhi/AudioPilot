@@ -89,6 +89,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - One packet in gives one packet out with the same header, so sequence numbers and timestamps are never rewritten. PTT mutes the voice instead of dropping packets to keep it that way.
   - A payload that can't be decoded becomes silence. Invalid RTP is dropped. Never fall back to sending the original packet, because it could leak what was said during PTT.
   - It has its own `OpusTranscoder`, separate from `PTTHandler`'s, because Opus carries state between packets and `PTTHandler` skips late ones.
+  - `apply_command()` is where an effect takes its voice command. Until an effect is in the pipeline, its command is refused as not available yet. It runs on the io thread while `process()` runs on the RTP thread.
 - `main.cpp` builds `STTHandler`, the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
@@ -99,10 +100,12 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 ## Voice commands
 
 - `CommandParser` turns a Whisper transcript into a canonical command such as `reset`, `agc <level>`, `mixing <object>` or `pitch <offset>`. The exact forms and ranges are documented in `CommandParser.hpp`.
+- `CommandRouter` turns a canonical command into an `EffectCommand` (`SetAgc`, `SetPitch`, `SetMixing` or `ResetEffects`). It accepts only the exact forms `CommandParser` returns, and `CommandRouterTests.cpp` builds its inputs from the parser's output, so the two can't drift apart unnoticed.
+- `Coordinator` sends `stt_result`, then applies the command through `BridgeManager` → `Bridge` → the speaker's incoming pipeline, all on the io thread. Every command changes only how the speaker hears their partner, so it goes to the pipeline carrying the partner's voice (`Bridge::incoming_pipeline()`). A transcript that arrives after the call ended is dropped.
 - `grammars/commands.gbnf` (strict) and `commands-flexible.gbnf` limit what Whisper can output. `main.cpp` picks which one is used.
 - **When the vocabulary changes, keep these in sync:**
   - New mixing object: add it to `CommandParser::kMixingObjects` and both `.gbnf` files, and add its sound as `src/dsp/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.
-  - New command or changed limit: update the parser, both `.gbnf` files, and the hardcoded example lines in `CommandParser::whisper_prompt()`.
+  - New command or changed limit: update the parser, `CommandRouter`, `CallPipeline::apply_command()`, both `.gbnf` files, and the hardcoded example lines in `CommandParser::whisper_prompt()`. `CommandRouter` takes new mixing objects from `kMixingObjects` on its own.
 
 ## Do not edit
 

@@ -1,5 +1,6 @@
 #include "coordinator.hpp"
 #include "CommandParser.hpp"
+#include "CommandRouter.hpp"
 #include "../utils/Utils.hpp"
 #include "../utils/JsonUtils.hpp"
 #include "types.hpp"
@@ -34,24 +35,43 @@ namespace CAM::API {
         std::shared_ptr<PeerConnectionManager> pc_manager, std::shared_ptr<STTHandler> stt_handler)
     : executor_(std::move(executor)), ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
         bridge_manager_(std::make_shared<BridgeManager>(std::move(stt_handler),
-                                                        make_transcript_callback(executor_, ws_manager_))),
+                                                        make_transcript_callback())),
         router_(ws_manager_, pc_manager_, bridge_manager_, *this) {}
 
-    PTTHandler::TranscriptCallback Coordinator::make_transcript_callback(boost::asio::any_io_executor executor,
-                                                                        std::shared_ptr<WebsocketManager> ws_manager) {
-        return [executor = std::move(executor), ws_manager = std::move(ws_manager)](
-                   const std::string& session_id, std::expected<STTHandler::Transcript, std::string> transcript) {
+    PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
+        // called from the STT worker. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
+        return [this](const std::string& session_id, std::expected<STTHandler::Transcript, std::string> transcript) {
             SttResultPacket packet;
             packet.status = transcript ? "success" : "error";
             if (transcript && transcript->confidence >= STTHandler::kMinCommandConfidence) {
                 packet.command = CommandParser::parse(transcript->text).value_or("");
             }
             packet.text = transcript ? std::move(transcript->text) : std::move(transcript.error());
+            auto command = CommandRouter::route(packet.command);
 
-            boost::asio::post(executor, [ws_manager, session_id, packet = std::move(packet)]() {
-                send_to_session(*ws_manager, session_id, packet);
+            boost::asio::post(executor_, [this, session_id, packet = std::move(packet), command]() {
+                send_to_session(*ws_manager_, session_id, packet);
+                if (!packet.command.empty()) {
+                    apply_command(session_id, packet.command, command);
+                }
             });
         };
+    }
+
+    void Coordinator::apply_command(const std::string& session_id, const std::string& command_text,
+                                    const std::optional<EffectCommand>& command) {
+        if (!command) {
+            // CommandParser returned a form CommandRouter doesn't know, so the two are out of sync
+            spdlog::error("[{}] No route for command \"{}\"", session_id, command_text);
+            return;
+        }
+
+        const auto applied = bridge_manager_->apply_command(session_id, *command);
+        if (applied) {
+            spdlog::info("[{}] Applied \"{}\" to their incoming audio", session_id, command_text);
+        } else {
+            spdlog::info("[{}] Didn't apply \"{}\": {}", session_id, command_text, applied.error());
+        }
     }
 
     WsCallback Coordinator::process_ws_callback() {

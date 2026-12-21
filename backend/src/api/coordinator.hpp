@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 #include <string>
@@ -32,8 +33,11 @@ namespace CAM::API {
         void disconnect_session(const std::string& session_id);
 
     private:
-        static PTTHandler::TranscriptCallback make_transcript_callback(boost::asio::any_io_executor executor,
-                                                                       std::shared_ptr<WebsocketManager> ws_manager);
+        PTTHandler::TranscriptCallback make_transcript_callback();
+
+        // must run on the io executor
+        void apply_command(const std::string& session_id, const std::string& command_text,
+                           const std::optional<EffectCommand>& command);
 
         boost::asio::any_io_executor executor_;
         std::shared_ptr<WebsocketManager> ws_manager_;    
