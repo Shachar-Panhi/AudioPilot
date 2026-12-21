@@ -10,7 +10,7 @@ Voice-controlled audio calls. Two browsers join a WebRTC call through a C++ back
 1. The frontend opens a WebSocket to the backend and gets a `session_id`. SDP and ICE signaling runs over that socket. The address is set in `backend/src/api/Listener.cpp` and `frontend/src/App.tsx`.
 2. Call control is HTTP on the same address: `POST /api/call`, `/api/end_call`, `/api/ptt`.
 3. The backend bridges two peers. It decodes each one's Opus audio, encodes it again and sends it to the other, so effects can change it in between. While a user holds PTT, their partner gets silence.
-4. While PTT is active, audio goes to `PTTHandler` → `STTHandler` (noise suppression + Whisper) → `CommandParser`. The result goes back over the WebSocket as an `stt_result` packet.
+4. While PTT is active, audio goes to `PTTHandler` → `STTHandler` (noise suppression + Whisper) → `CommandParser`. The result goes back over the WebSocket as an `stt_result` packet, and a recognised command changes how the speaker hears their partner.
 
 ## Cross-cutting rules
 
