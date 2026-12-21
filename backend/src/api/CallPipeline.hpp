@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CommandRouter.hpp"
 #include "OpusTranscoder.hpp"
 #include <rtc/rtc.hpp>
 
@@ -31,6 +32,13 @@ namespace CAM::API {
         // the same header with newly encoded audio, silent if muted or undecodable. nullopt means drop it:
         // never send the original instead, it could leak what was said during PTT
         std::optional<rtc::binary> process(const rtc::binary& packet, bool mute_voice);
+
+        // changes the effects for whoever hears this pipeline. runs on the io thread while process() runs, so each
+        // effect must take changes safely. the error is the reason for the listener, e.g. an effect that's missing
+        std::expected<void, std::string> apply_command(const EffectCommand& command);
+
+        // whose voice this carries
+        [[nodiscard]] const std::string& session_id() const noexcept { return session_id_; }
 
     private:
         using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;

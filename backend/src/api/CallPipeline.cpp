@@ -3,10 +3,18 @@
 #include "PeerConnection.hpp"
 
 #include <algorithm>
+#include <format>
 #include <spdlog/spdlog.h>
 #include <utility>
 
 namespace CAM::API {
+
+    namespace {
+        std::string_view effect_name(const SetAgc& /*command*/) { return "AGC"; }
+        std::string_view effect_name(const SetPitch& /*command*/) { return "Pitch shift"; }
+        std::string_view effect_name(const SetMixing& /*command*/) { return "Mixing"; }
+        std::string_view effect_name(const ResetEffects& /*command*/) { return "Reset"; }
+    }
 
     CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder) noexcept
         : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)) {}
@@ -73,5 +81,11 @@ namespace CAM::API {
             return Frame{};
         }
         return mute_voice ? Frame{} : *decoded;
+    }
+
+    std::expected<void, std::string> CallPipeline::apply_command(const EffectCommand& command) {
+        // each effect takes over its command once it's in the pipeline
+        const auto name = std::visit([](const auto& alternative) { return effect_name(alternative); }, command);
+        return std::unexpected(std::format("{} isn't available yet", name));
     }
 }
