@@ -1,0 +1,46 @@
+#pragma once
+
+#include "OpusTranscoder.hpp"
+#include <rtc/rtc.hpp>
+
+#include <array>
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+
+namespace CAM::API {
+
+    // one direction of a call: decodes each packet of the source user, and encodes it again for their partner.
+    // effects can only change decoded audio, so they go between the two steps.
+    // process() runs on the source's libdatachannel thread, one packet at a time
+    class CallPipeline {
+    public:
+        // session_id is the source user's, for the logs
+        static std::expected<std::unique_ptr<CallPipeline>, std::string> create(std::string session_id);
+
+        ~CallPipeline() = default;
+
+        CallPipeline(const CallPipeline&) = delete;
+        CallPipeline& operator=(const CallPipeline&) = delete;
+        CallPipeline(CallPipeline&&) = delete;
+        CallPipeline& operator=(CallPipeline&&) = delete;
+
+        // the same header with newly encoded audio, silent if muted or undecodable. nullopt means drop it:
+        // never send the original instead, it could leak what was said during PTT
+        std::optional<rtc::binary> process(const rtc::binary& packet, bool mute_voice);
+
+    private:
+        using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
+
+        CallPipeline(std::string session_id, OpusTranscoder transcoder) noexcept;
+
+        Frame decode_voice(std::span<const uint8_t> payload, bool mute_voice);
+
+        std::string session_id_;
+        OpusTranscoder transcoder_; // its own, since Opus carries state from one packet to the next
+        bool was_muted_ = false;
+    };
+}
