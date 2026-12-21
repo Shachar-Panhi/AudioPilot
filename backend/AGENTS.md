@@ -63,7 +63,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - `Agc` (`src/dsp/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header.
 - `AdaptiveAgc` (`src/dsp/AdaptiveAgc.hpp`) is the AGC for live calls. It keeps `Agc`'s gain limits and silence level, but adapts only once its own `VoiceActivityDetector` has heard speech for a few frames in a row (so clicks don't count), and holds the gain through pauses. It smooths the gain with attack/release, ramps it sample by sample, and caps boosted peaks for that frame only. Its header explains each tuned constant.
   - `set_level()` maps `agc <level>` onto its target range, and level 0 turns it off. Its setters (target, level, attack, release) and `reset()` can be called from any thread while `process()` runs, so `create()` returns a `unique_ptr` (it can't move).
-  - It isn't wired into the call yet. The bridge still forwards RTP packets without decoding them.
+  - It isn't wired into the call yet.
 - Build effects with `make_effect` (`src/dsp/EffectFactory.hpp`), not their constructors or `create()`. Pass an `EffectType` for the default settings, or an `EffectSettings` variant, whose alternative picks the effect. It returns a `unique_ptr<Effect>` or the error. Controls outside `Effect`, like `AdaptiveAgc::set_level()`, still need the concrete type.
   - A new effect gets a `Settings` struct, an `EffectType` value, an alternative in `EffectSettings`, a `build()` overload and a `switch` case in `EffectFactory.cpp`, and tests in `EffectFactoryTests.cpp`.
 - `Mixer` (`src/dsp/Mixer.hpp`) is the effect for `mixing <object>`. It adds a looping sound to every frame at a gain, carrying on where the last frame stopped, and soft clips the sum.
@@ -85,6 +85,10 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - Free of clicks where it wraps from its end back to its start. Crossfade the end into the start if it isn't.
   - dr_wav's implementation is compiled once, in the `dr_wav` target that `CMakeLists.txt` generates, so `src/` only includes `dr_wav.h`.
 - Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/dsp/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
+- `CallPipeline` (`src/api/CallPipeline.hpp`) carries one direction of a call: decode, encode, and back into the same RTP packet. `Bridge` owns two, one per direction. Call effects go between the decode and the encode, and there are none yet.
+  - One packet in gives one packet out with the same header, so sequence numbers and timestamps are never rewritten. PTT mutes the voice instead of dropping packets to keep it that way.
+  - A payload that can't be decoded becomes silence. Invalid RTP is dropped. Never fall back to sending the original packet, because it could leak what was said during PTT.
+  - It has its own `OpusTranscoder`, separate from `PTTHandler`'s, because Opus carries state between packets and `PTTHandler` skips late ones.
 - `main.cpp` builds `STTHandler`, the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
