@@ -30,6 +30,7 @@
 using CAM::API::CallPipeline;
 using CAM::API::CommandParser;
 using CAM::API::SetAgc;
+using CAM::API::SetMixing;
 using CAM::API::OpusTranscoder;
 using CAM::API::PeerConnection;
 using CAM::DSP::rms;
@@ -95,8 +96,8 @@ namespace {
         return std::move(*transcoder);
     }
 
-    std::unique_ptr<CallPipeline> make_pipeline() {
-        auto pipeline = CallPipeline::create("test");
+    std::unique_ptr<CallPipeline> make_pipeline(std::shared_ptr<const CAM::DSP::MixingSamples> mixing_samples = nullptr) {
+        auto pipeline = CallPipeline::create("test", std::move(mixing_samples));
         REQUIRE(pipeline);
         return std::move(*pipeline);
     }
@@ -104,6 +105,10 @@ namespace {
     // a call through one pipeline: the source's encoder before it, and the partner's decoder after it
     class TestCall {
     public:
+        TestCall() = default;
+        explicit TestCall(std::shared_ptr<const CAM::DSP::MixingSamples> mixing_samples)
+            : pipeline_(make_pipeline(std::move(mixing_samples))) {}
+
         // sends the payload as the next packet, checks that only the payload changed, and returns what the partner hears
         Frame send_payload(const RtpParts& parts, std::span<const uint8_t> payload, bool mute_voice) {
             // a dropped packet becomes an empty one, which fails the size check
@@ -324,7 +329,7 @@ TEST_CASE("Packets that can't be processed are dropped", "[CallPipeline]") {
 }
 
 TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
-    auto pipeline = CallPipeline::create("speaker");
+    auto pipeline = CallPipeline::create("speaker", nullptr);
     REQUIRE(pipeline.has_value());
     CHECK(pipeline.value()->session_id() == "speaker");
 }
@@ -332,7 +337,6 @@ TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
 TEST_CASE("Commands are refused until their effect is in the pipeline", "[CallPipeline]") {
     using CAM::API::EffectCommand;
     const auto command = GENERATE(EffectCommand{CAM::API::SetPitch{.semitones_ = -6}},
-                                  EffectCommand{CAM::API::SetMixing{.object_ = "rain"}},
                                   EffectCommand{CAM::API::ResetEffects{}});
 
     auto pipeline = make_pipeline();
@@ -462,4 +466,180 @@ TEST_CASE("The AGC level can change from another thread while packets are proces
     }
     CHECK(refused == 0);
     CHECK(std::ranges::all_of(output, [](float sample) { return std::isfinite(sample) && std::abs(sample) <= 1.0F; }));
+}
+
+namespace {
+    // the test sounds: "rain" is loud for its first half and quiet for its second, so what the listener hears shows
+    // where in the sound it's playing. "wind" is in between, so switching to it is heard
+    constexpr size_t kHalfSoundFrames = 25;
+    constexpr float kLoudRain = 0.2F;
+    constexpr float kQuietRain = 0.02F;
+    constexpr float kWind = 0.08F;
+
+    // the partner's quiet, steady audio, like a voice or background noise: far above CallPipeline::kSilenceRms,
+    // and far below the sounds
+    constexpr float kPartnerAmplitude = 0.01F;
+
+    float sine(size_t sample, float frequency) {
+        return std::sin(2.0F * std::numbers::pi_v<float> * frequency * static_cast<float>(sample) /
+                        static_cast<float>(OpusTranscoder::kSampleRate));
+    }
+
+    // a tone, one half of the sound at each amplitude
+    std::shared_ptr<const std::vector<float>> tone_sound(std::initializer_list<float> amplitudes) {
+        std::vector<float> sound;
+        for (const float amplitude : amplitudes) {
+            for (size_t i = 0; i < kHalfSoundFrames * kFrameSize; ++i) {
+                sound.push_back(amplitude * sine(sound.size(), 300.0F));
+            }
+        }
+        return std::make_shared<const std::vector<float>>(std::move(sound));
+    }
+
+    std::shared_ptr<const CAM::DSP::MixingSamples> test_sounds() {
+        auto samples = std::make_shared<CAM::DSP::MixingSamples>();
+        samples->sounds_.emplace("rain", tone_sound({kLoudRain, kQuietRain}));
+        samples->sounds_.emplace("wind", tone_sound({kWind}));
+        return samples;
+    }
+
+    bool sounds_like_loud_rain(float heard) { return heard > kLoudRain / 2.0F; }
+    bool sounds_like_quiet_rain(float heard) { return heard > kQuietRain / 2.0F && heard < kQuietRain * 1.5F; }
+    bool sounds_like_wind(float heard) { return heard > kWind / 2.0F && heard < kWind; }
+    bool sounds_silent(float heard) { return heard < 1e-3F; }
+
+    // a call with the test sounds, where the partner sends steady audio or digital silence
+    class MixingCall {
+    public:
+        std::expected<void, std::string> apply(const CAM::API::EffectCommand& command) { return call_.apply(command); }
+
+        // the RMS the listener hears over `frames` frames of the partner's audio, leaving out the first two, which the
+        // codec blurs with what came before
+        float hear_partner(size_t frames, bool mute_voice = false) {
+            return hear(frames, mute_voice, [this] {
+                Frame frame{};
+                for (float& sample : frame) {
+                    sample = kPartnerAmplitude * sine(partner_sample_++, 440.0F);
+                }
+                return frame;
+            });
+        }
+
+        // the same, while the partner's mic sends silence (unlike PTT, nothing in the call knows)
+        float hear_silence(size_t frames) {
+            return hear(frames, false, [] { return Frame{}; });
+        }
+
+    private:
+        template <typename NextFrame>
+        float hear(size_t frames, bool mute_voice, NextFrame next_frame) {
+            std::vector<float> heard;
+            for (size_t i = 0; i < frames; ++i) {
+                const Frame frame = call_.send(next_frame(), mute_voice);
+                if (i >= 2) {
+                    heard.insert(heard.end(), frame.begin(), frame.end());
+                }
+            }
+            return rms(heard);
+        }
+
+        TestCall call_{test_sounds()};
+        size_t partner_sample_ = 0;
+    };
+}
+
+TEST_CASE("mixing X is recorded, and a sound that didn't load is refused", "[CallPipeline]") {
+    SECTION("with the sounds") {
+        auto pipeline = make_pipeline(test_sounds());
+        REQUIRE(pipeline->apply_command(SetMixing{.object_ = "rain"}).has_value());
+        CHECK(pipeline->effects().mixing_ == "rain");
+
+        // a mixing object whose sound didn't load
+        const auto refused = pipeline->apply_command(SetMixing{.object_ = "birds"});
+        REQUIRE_FALSE(refused.has_value());
+        CHECK(refused.error() == "The birds sound isn't available");
+        CHECK(pipeline->effects().mixing_ == "rain");
+    }
+
+    SECTION("with no sounds at all") {
+        auto pipeline = make_pipeline(nullptr);
+        CHECK_FALSE(pipeline->apply_command(SetMixing{.object_ = "rain"}).has_value());
+        CHECK_FALSE(pipeline->effects().mixing_.has_value());
+    }
+}
+
+TEST_CASE("The sound plays behind the partner's audio, however quiet", "[CallPipeline]") {
+    MixingCall call;
+    const float before = call.hear_partner(10);
+    CHECK(before < kPartnerAmplitude);
+
+    REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
+    CHECK(sounds_like_loud_rain(call.hear_partner(10)));
+}
+
+TEST_CASE("With a sound on, the listener hears nothing while the partner is silent", "[CallPipeline]") {
+    MixingCall call;
+    REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
+    REQUIRE(sounds_like_loud_rain(call.hear_partner(10)));
+
+    // the codec takes a few frames to fade to silence, and the sound stops with it
+    SECTION("the partner holds PTT") {
+        call.hear_partner(5, true);
+        CHECK(sounds_silent(call.hear_partner(15, true)));
+    }
+
+    SECTION("the partner's mic sends silence") {
+        call.hear_silence(5);
+        CHECK(sounds_silent(call.hear_silence(15)));
+    }
+}
+
+TEST_CASE("The sound pauses on silence and carries on from the same spot", "[CallPipeline]") {
+    MixingCall call;
+    REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
+    REQUIRE(sounds_like_loud_rain(call.hear_partner(10)));
+
+    // longer than what's left of the loud half, but not long enough to loop back to it, so if the sound kept going
+    // it would be in the quiet half by now. the first frames are the partner's audio fading out of the codec, which
+    // still gets the sound
+    call.hear_silence(5);
+    CHECK(sounds_silent(call.hear_silence(kHalfSoundFrames - 5)));
+    CHECK(sounds_like_loud_rain(call.hear_partner(8)));
+}
+
+TEST_CASE("Saying the same sound again starts it over", "[CallPipeline]") {
+    MixingCall call;
+    REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
+    call.hear_partner(kHalfSoundFrames + 2);
+    REQUIRE(sounds_like_quiet_rain(call.hear_partner(8)));
+
+    REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
+    CHECK(sounds_like_loud_rain(call.hear_partner(8)));
+}
+
+TEST_CASE("A new sound replaces the current one", "[CallPipeline]") {
+    MixingCall call;
+    REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
+    REQUIRE(sounds_like_loud_rain(call.hear_partner(5)));
+
+    REQUIRE(call.apply(SetMixing{.object_ = "wind"}).has_value());
+    CHECK(sounds_like_wind(call.hear_partner(10)));
+}
+
+TEST_CASE("Mixing commands can arrive from another thread while packets are processed", "[CallPipeline]") {
+    // run under the TSan preset to check for data races. here it checks every command was taken and the audio is valid
+    MixingCall call;
+    int refused = 0; // read only after the controller is joined
+    float heard = 0.0F;
+    {
+        const std::jthread controller([&call, &refused](const std::stop_token& stop) {
+            for (bool rain = true; !stop.stop_requested(); rain = !rain) {
+                refused += call.apply(SetMixing{.object_ = rain ? "rain" : "wind"}).has_value() ? 0 : 1;
+            }
+        });
+        heard = call.hear_partner(4 * kHalfSoundFrames);
+    }
+    CHECK(refused == 0);
+    CHECK(std::isfinite(heard));
+    CHECK(heard > 0.0F);
 }

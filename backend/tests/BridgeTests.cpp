@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
+#include <vector>
 
 using CAM::API::Bridge;
 using CAM::API::CommandResult;
@@ -14,9 +15,9 @@ using CAM::API::SetPitch;
 
 namespace {
     // commands never touch the network, so the bridge needs no peers and no STT
-    std::shared_ptr<Bridge> make_bridge() {
+    std::shared_ptr<Bridge> make_bridge(const std::shared_ptr<const CAM::DSP::MixingSamples>& mixing_samples = nullptr) {
         return std::make_shared<Bridge>(std::weak_ptr<PeerConnection>{}, std::weak_ptr<PeerConnection>{}, "A", "B",
-                                        nullptr, CAM::API::PTTHandler::TranscriptCallback{});
+                                        nullptr, CAM::API::PTTHandler::TranscriptCallback{}, mixing_samples);
     }
 }
 
@@ -79,4 +80,19 @@ TEST_CASE("A user's agc changes only how they hear their partner", "[Bridge]") {
     REQUIRE(effects_b.has_value());
     CHECK(effects_a.value_or(CAM::API::EffectState{}).agc_ == 50);
     CHECK_FALSE(effects_b.value_or(CAM::API::EffectState{}).agc_.has_value());
+}
+
+TEST_CASE("A user's mixing changes only how they hear their partner", "[Bridge]") {
+    auto samples = std::make_shared<CAM::DSP::MixingSamples>();
+    samples->sounds_.emplace("rain", std::make_shared<const std::vector<float>>(1, 0.1F));
+    const auto bridge = make_bridge(samples);
+
+    const auto result = bridge->apply_command("A", CAM::API::SetMixing{.object_ = "rain"});
+    REQUIRE(result.has_value());
+    const auto applied = result.value_or(CommandResult{});
+    CHECK_FALSE(applied.refusal_.has_value());
+    CHECK(applied.effects_.mixing_ == "rain");
+
+    CHECK(bridge->effects("A").value_or(CAM::API::EffectState{}).mixing_ == "rain");
+    CHECK_FALSE(bridge->effects("B").value_or(CAM::API::EffectState{}).mixing_.has_value());
 }
