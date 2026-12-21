@@ -232,6 +232,8 @@ if(AUDIOPILOT_BUILD_TESTS)
     add_executable(backend_tests
         "tests/CommandParserTests.cpp"
         "tests/CommandGrammarTests.cpp"
+        "tests/CommandRouterTests.cpp"
+        "tests/BridgeTests.cpp"
         "tests/OpusTranscoderTests.cpp"
         "tests/NoiseSuppressorTests.cpp"
         "tests/JsonUtilsTests.cpp"

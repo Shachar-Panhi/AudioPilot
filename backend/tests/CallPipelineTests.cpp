@@ -6,12 +6,15 @@
 #include "dsp/AudioMetrics.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <iterator>
 #include <memory>
 #include <numbers>
@@ -307,4 +310,23 @@ TEST_CASE("Packets that can't be processed are dropped", "[CallPipeline]") {
 
     CHECK_FALSE(pipeline->process(packet, false));
     CHECK_FALSE(pipeline->process(packet, true));
+}
+
+TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
+    auto pipeline = CallPipeline::create("speaker");
+    REQUIRE(pipeline.has_value());
+    CHECK(pipeline.value()->session_id() == "speaker");
+}
+
+TEST_CASE("Commands are refused until their effect is in the pipeline", "[CallPipeline]") {
+    using CAM::API::EffectCommand;
+    const auto command = GENERATE(EffectCommand{CAM::API::SetAgc{.level_ = 50}},
+                                  EffectCommand{CAM::API::SetPitch{.semitones_ = -6}},
+                                  EffectCommand{CAM::API::SetMixing{.object_ = "rain"}},
+                                  EffectCommand{CAM::API::ResetEffects{}});
+
+    auto pipeline = make_pipeline();
+    const auto applied = pipeline->apply_command(command);
+    REQUIRE_FALSE(applied.has_value());
+    CHECK_THAT(applied.error(), Catch::Matchers::EndsWith("isn't available yet"));
 }
