@@ -72,6 +72,8 @@ namespace CAM::API {
         Frame decode_voice(std::span<const uint8_t> payload, bool mute_voice);
         void set_agc_level(int level);
         std::expected<void, std::string> set_mixing(std::string_view object);
+        void replace_mixer(std::unique_ptr<DSP::Effect> mixer);
+        void reset_effects();
 
         std::string session_id_;
         OpusTranscoder transcoder_; // its own, since Opus carries state from one packet to the next
