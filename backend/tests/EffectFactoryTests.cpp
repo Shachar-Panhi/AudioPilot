@@ -22,6 +22,7 @@ using CAM::DSP::Effect;
 using CAM::DSP::EffectSettings;
 using CAM::DSP::EffectType;
 using CAM::DSP::make_effect;
+using CAM::DSP::make_effect_as;
 using CAM::DSP::Mixer;
 using CAM::DSP::rms;
 
@@ -100,6 +101,35 @@ TEST_CASE("Settings an effect can't be built with are rejected", "[EffectFactory
     // and Mixer::create's, including for EffectType::kMixer, whose default settings have no sound
     CHECK_FALSE(make_effect(Mixer::Settings{.samples_ = {0.1F}, .gain_ = kNan}));
     const auto mixer = make_effect(EffectType::kMixer);
+    REQUIRE_FALSE(mixer);
+    CHECK_FALSE(mixer.error().empty());
+}
+
+TEST_CASE("make_effect_as hands the effect back as itself, with its settings and its own controls", "[EffectFactory]") {
+    auto adaptive_agc = make_effect_as<AdaptiveAgc>({.target_rms_ = AdaptiveAgc::kMaxTargetRms});
+    REQUIRE(adaptive_agc);
+    std::unique_ptr<AdaptiveAgc>& agc = *adaptive_agc;
+    CHECK(agc->target_rms() == AdaptiveAgc::kMaxTargetRms);
+    // set_level() isn't part of Effect, which is why the owner needs the AGC itself
+    agc->set_level(0);
+    CHECK(agc->strength() == 0.0F);
+
+    auto simple_agc = make_effect_as<Agc>({.target_rms_ = Agc::kDefaultTargetRms / 2.0F});
+    REQUIRE(simple_agc);
+    CHECK((*simple_agc)->target_rms() == Agc::kDefaultTargetRms / 2.0F);
+
+    const std::vector<float> sound = {0.1F, -0.1F};
+    auto mixer = make_effect_as<Mixer>({.samples_ = sound, .gain_ = 0.5F});
+    REQUIRE(mixer);
+    CHECK((*mixer)->gain() == 0.5F);
+}
+
+TEST_CASE("make_effect_as passes on why an effect can't be built", "[EffectFactory]") {
+    const auto adaptive_agc = make_effect_as<AdaptiveAgc>({.target_rms_ = std::numeric_limits<float>::quiet_NaN()});
+    REQUIRE_FALSE(adaptive_agc);
+    CHECK(adaptive_agc.error() == make_effect(AdaptiveAgc::Settings{.target_rms_ = std::numeric_limits<float>::quiet_NaN()}).error());
+
+    const auto mixer = make_effect_as<Mixer>({});
     REQUIRE_FALSE(mixer);
     CHECK_FALSE(mixer.error().empty());
 }
