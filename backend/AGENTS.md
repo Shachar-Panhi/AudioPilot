@@ -53,7 +53,7 @@ ctest --preset clang++-debug-UB-A-L                # same tests under ASan/UBSan
 | Members | `lower_case_` | `stt_handler_` |
 | Constants, constexpr, enum values | `k` + CamelCase | `kMaxTokens` |
 
-The exception is `src/api/types.hpp`: its field names are the JSON wire format, so that file is wrapped in `NOLINTBEGIN/END`.
+The exception is `src/api/types.hpp`: its field names are the JSON wire format, so that file is wrapped in `NOLINTBEGIN/END`. `serialize_json` (`src/utils/JsonUtils.hpp`) writes an empty `std::optional` as `null`, so every packet always has all its fields.
 
 ## Code layout and patterns
 
@@ -102,6 +102,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - `CommandParser` turns a Whisper transcript into a canonical command such as `reset`, `agc <level>`, `mixing <object>` or `pitch <offset>`. The exact forms and ranges are documented in `CommandParser.hpp`.
 - `CommandRouter` turns a canonical command into an `EffectCommand` (`SetAgc`, `SetPitch`, `SetMixing` or `ResetEffects`). It accepts only the exact forms `CommandParser` returns, and `CommandRouterTests.cpp` builds its inputs from the parser's output, so the two can't drift apart unnoticed.
 - `Coordinator` sends `stt_result`, then applies the command through `BridgeManager` → `Bridge` → the speaker's incoming pipeline, all on the io thread. Every command changes only how the speaker hears their partner, so it goes to the pipeline carrying the partner's voice (`Bridge::incoming_pipeline()`). A transcript that arrives after the call ended is dropped.
+- The speaker's effects live in their incoming pipeline (`CallPipeline::effects()`). After each command that reaches it, `Coordinator` sends only the speaker an `effects_update` with their full state and the pipeline's refusal, if any, which is meant for them. `HttpRouter::handle_call` sends both users one at the start of a call, after `match`. A command that never reaches a pipeline (the call ended, or it has no pipeline) is a backend problem, so it stays in the logs.
 - `grammars/commands.gbnf` (strict) and `commands-flexible.gbnf` limit what Whisper can output. `main.cpp` picks which one is used.
 - **When the vocabulary changes, keep these in sync:**
   - New mixing object: add it to `CommandParser::kMixingObjects` and both `.gbnf` files, and add its sound as `src/dsp/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.

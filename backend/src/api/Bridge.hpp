@@ -7,10 +7,17 @@
 #include "STTHandler.hpp"
 
 #include <expected>
+#include <optional>
 #include <string>
 #include <memory>
 
 namespace CAM::API {
+    // the speaker's pipeline's answer to a command
+    struct CommandResult {
+        EffectState effects_;                // the speaker's effects afterwards
+        std::optional<std::string> refusal_; // why it wasn't applied, for the speaker
+    };
+
     class Bridge : public std::enable_shared_from_this<Bridge> {
     public:
         Bridge(std::weak_ptr<PeerConnection> peer1,
@@ -33,7 +40,12 @@ namespace CAM::API {
         // aren't in this call or it has no pipeline
         [[nodiscard]] CallPipeline* incoming_pipeline(const std::string& session_id);
 
-        std::expected<void, std::string> apply_command(const std::string& session_id, const EffectCommand& command);
+        // fails if the command can't reach a pipeline, which is a backend problem the speaker can't act on
+        std::expected<CommandResult, std::string> apply_command(const std::string& session_id,
+                                                                const EffectCommand& command);
+
+        // nullopt if the user has no incoming pipeline
+        [[nodiscard]] std::optional<EffectState> effects(const std::string& session_id);
 
     private:
         void bind_peer_audio(const std::weak_ptr<PeerConnection>& source_peer,

@@ -11,8 +11,17 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace CAM::API {
+
+    // the effects a user has on, which live in their incoming pipeline. nullopt means off
+    struct EffectState {
+        std::optional<int> agc_;
+        std::optional<int> pitch_;
+        std::optional<std::string_view> mixing_; // points into CommandParser::kMixingObjects
+        bool operator==(const EffectState&) const = default;
+    };
 
     // one direction of a call: decodes each packet of the source user, and encodes it again for their partner.
     // effects can only change decoded audio, so they go between the two steps.
@@ -37,6 +46,9 @@ namespace CAM::API {
         // effect must take changes safely. the error is the reason for the listener, e.g. an effect that's missing
         std::expected<void, std::string> apply_command(const EffectCommand& command);
 
+        // the effects of whoever hears this pipeline. on the io thread, like apply_command()
+        [[nodiscard]] const EffectState& effects() const noexcept { return effects_; }
+
         // whose voice this carries
         [[nodiscard]] const std::string& session_id() const noexcept { return session_id_; }
 
@@ -50,5 +62,6 @@ namespace CAM::API {
         std::string session_id_;
         OpusTranscoder transcoder_; // its own, since Opus carries state from one packet to the next
         bool was_muted_ = false;
+        EffectState effects_; // changed by apply_command() as effects join the pipeline
     };
 }

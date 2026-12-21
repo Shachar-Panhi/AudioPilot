@@ -4,6 +4,7 @@
 #include "STTHandler.hpp"
 
 #include <expected>
+#include <optional>
 #include <unordered_map>
 #include <memory>
 #include <string>
@@ -24,8 +25,12 @@ namespace CAM::API {
 
         bool set_ptt(const std::string& session_id, bool active);
 
-        // changes how the speaker hears their partner. fails if they aren't in a call
-        std::expected<void, std::string> apply_command(const std::string& session_id, const EffectCommand& command);
+        // changes how the speaker hears their partner. fails if it can't reach their pipeline, e.g. the call ended
+        std::expected<CommandResult, std::string> apply_command(const std::string& session_id,
+                                                                const EffectCommand& command);
+
+        // nullopt if they aren't in a call
+        [[nodiscard]] std::optional<EffectState> effects(const std::string& session_id) const;
 
     private:
         std::shared_ptr<STTHandler> stt_handler_;

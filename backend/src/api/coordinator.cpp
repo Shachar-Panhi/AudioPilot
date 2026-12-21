@@ -6,7 +6,9 @@
 #include "types.hpp"
 
 #include <expected>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace CAM::API {
@@ -66,12 +68,35 @@ namespace CAM::API {
             return;
         }
 
-        const auto applied = bridge_manager_->apply_command(session_id, *command);
-        if (applied) {
-            spdlog::info("[{}] Applied \"{}\" to their incoming audio", session_id, command_text);
-        } else {
-            spdlog::info("[{}] Didn't apply \"{}\": {}", session_id, command_text, applied.error());
+        auto result = bridge_manager_->apply_command(session_id, *command);
+        if (!result) {
+            // a backend problem the user can't act on, so it stays in the logs
+            spdlog::info("[{}] \"{}\" didn't reach a pipeline: {}", session_id, command_text, result.error());
+            return;
         }
+
+        if (result->refusal_) {
+            spdlog::info("[{}] Didn't apply \"{}\": {}", session_id, command_text, *result->refusal_);
+        } else {
+            spdlog::info("[{}] Applied \"{}\" to their incoming audio", session_id, command_text);
+        }
+        send_effects_update(session_id, result->effects_, std::move(result->refusal_));
+    }
+
+    void Coordinator::send_effects_update(const std::string& session_id) {
+        if (const auto effects = bridge_manager_->effects(session_id)) {
+            send_effects_update(session_id, *effects, std::nullopt);
+        }
+    }
+
+    void Coordinator::send_effects_update(const std::string& session_id, const EffectState& effects,
+                                          std::optional<std::string> error) {
+        const EffectsUpdatePacket packet{
+            .agc = effects.agc_,
+            .pitch = effects.pitch_,
+            .mixing = effects.mixing_.transform([](std::string_view object) { return std::string(object); }),
+            .error = std::move(error)};
+        send_to_session(*ws_manager_, session_id, packet);
     }
 
     WsCallback Coordinator::process_ws_callback() {

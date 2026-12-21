@@ -48,12 +48,20 @@ namespace CAM::API {
         return found;
     }
 
-    std::expected<void, std::string> BridgeManager::apply_command(const std::string& session_id,
-                                                                  const EffectCommand& command) {
+    std::expected<CommandResult, std::string> BridgeManager::apply_command(const std::string& session_id,
+                                                                           const EffectCommand& command) {
         auto iterator = bridged_sessions_.find(session_id);
         if (iterator == bridged_sessions_.end()) {
             return std::unexpected("not in a call");
         }
         return iterator->second->apply_command(session_id, command);
+    }
+
+    std::optional<EffectState> BridgeManager::effects(const std::string& session_id) const {
+        auto iterator = bridged_sessions_.find(session_id);
+        if (iterator == bridged_sessions_.end()) {
+            return std::nullopt;
+        }
+        return iterator->second->effects(session_id);
     }
 }

@@ -1,9 +1,20 @@
 import { useState } from 'react';
 import { useWebRTC } from './hooks/useWebRTC';
 import { MessageList } from './components/MessageList';
+import type { EffectState } from './types';
+
+// e.g. "AGC 50 · Pitch +3 · Mixing: rain"
+const describeEffects = ({ agc, pitch, mixing }: EffectState): string => {
+  const active = [
+    agc !== null ? `AGC ${agc}` : null,
+    pitch !== null ? `Pitch ${pitch > 0 ? '+' : ''}${pitch}` : null,
+    mixing !== null ? `Mixing: ${mixing}` : null,
+  ].filter((part) => part !== null);
+  return active.length > 0 ? active.join(' · ') : 'none';
+};
 
 export default function App() {
-  const { messages, isConnected, sessionId, isInCall, isPttActive, connectToServer, stopCall, connectToPeer } = useWebRTC('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const { messages, isConnected, sessionId, isInCall, isPttActive, effects, connectToServer, stopCall, connectToPeer } = useWebRTC('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
   const [targetId, setTargetId] = useState('');
   const [hasCopied, setHasCopied] = useState(false);
 
@@ -38,6 +49,12 @@ export default function App() {
             : 'bg-gray-100 text-gray-600 border border-gray-300'
         }`}>
           {isPttActive ? '🔴 PTT Active — Buffering Audio' : 'Hold Ctrl + Space for PTT'}
+        </div>
+      )}
+
+      {isInCall && (
+        <div className="mb-4 p-3 rounded font-mono text-sm bg-gray-50 text-gray-700 border border-gray-200">
+          Active effects: <strong>{describeEffects(effects)}</strong>
         </div>
       )}
 

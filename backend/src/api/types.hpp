@@ -42,6 +42,15 @@ namespace CAM::API {
         std::string command;
     };
 
+    // the full effect state of the user it's sent to, and nobody else. null means off
+    struct EffectsUpdatePacket {
+        std::string type = "effects_update";
+        std::optional<int> agc;
+        std::optional<int> pitch;
+        std::optional<std::string> mixing;
+        std::optional<std::string> error; // why their last command wasn't applied
+    };
+
     struct ApiResponsePacket {
         std::string type = "api_response";
         std::string action;

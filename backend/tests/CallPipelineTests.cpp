@@ -330,3 +330,14 @@ TEST_CASE("Commands are refused until their effect is in the pipeline", "[CallPi
     REQUIRE_FALSE(applied.has_value());
     CHECK_THAT(applied.error(), Catch::Matchers::EndsWith("isn't available yet"));
 }
+
+TEST_CASE("A new pipeline has every effect off", "[CallPipeline]") {
+    CHECK(make_pipeline()->effects() == CAM::API::EffectState{});
+}
+
+TEST_CASE("A refused command leaves the effects as they were", "[CallPipeline]") {
+    auto pipeline = make_pipeline();
+    const auto before = pipeline->effects();
+    REQUIRE_FALSE(pipeline->apply_command(CAM::API::SetMixing{.object_ = "rain"}).has_value());
+    CHECK(pipeline->effects() == before);
+}

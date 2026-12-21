@@ -27,6 +27,18 @@ export const SttResultPacketSchema = z.object({
   command: z.string(),
 });
 
+// the user's full effect state, sent only to them. null means off
+export const EffectsUpdatePacketSchema = z.object({
+  type: z.literal('effects_update'),
+  agc: z.number().int().nullable(),
+  pitch: z.number().int().nullable(),
+  mixing: z.string().nullable(),
+  // why their last command wasn't applied
+  error: z.string().nullable(),
+});
+
+export type EffectState = Omit<z.infer<typeof EffectsUpdatePacketSchema>, 'type' | 'error'>;
+
 export const ApiResponsePacketSchema = z.object({
   type: z.string(),
   action: z.string(),
