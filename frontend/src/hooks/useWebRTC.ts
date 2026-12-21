@@ -6,6 +6,8 @@ import {
   IcePacketSchema, 
   ApiResponsePacketSchema,
   SttResultPacketSchema,
+  EffectsUpdatePacketSchema,
+  type EffectState,
   type LogMessage, 
   type MessageType 
 } from '../types';
@@ -14,12 +16,15 @@ import {
 // often ended right after the last word and came out garbled
 const PTT_RELEASE_TAIL_MS = 450;
 
+const NO_EFFECTS: EffectState = { agc: null, pitch: null, mixing: null };
+
 export const useWebRTC = (wsUrl: string, apiUrl: string) => {
   const [messages, setMessages] = useState<LogMessage[]>([]);
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [sessionId, setSessionId] = useState<string>('');
   const [isInCall, setIsInCall] = useState<boolean>(false);
   const [isPttActive, setIsPttActive] = useState<boolean>(false);
+  const [effects, setEffects] = useState<EffectState>(NO_EFFECTS);
   
   const isMountedRef = useRef<boolean>(true);
   const wsRef = useRef<WebSocket | null>(null);
@@ -64,6 +69,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     if (isMountedRef.current) {
       setIsInCall(false);
       setIsPttActive(false);
+      setEffects(NO_EFFECTS);
       isInCallRef.current = false;
     }
   }, []);
@@ -264,6 +270,16 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
           return;
         }
 
+        const effectsParsed = EffectsUpdatePacketSchema.safeParse(rawPacket);
+        if (effectsParsed.success) {
+          const { agc, pitch, mixing, error } = effectsParsed.data;
+          setEffects({ agc, pitch, mixing });
+          if (error) {
+            appendLog(`Couldn't apply the command: ${error}`, 'system');
+          }
+          return;
+        }
+
         const apiParsed = ApiResponsePacketSchema.safeParse(rawPacket);
         if (apiParsed.success && apiParsed.data.type === 'api_response') {
           const { action, status } = apiParsed.data;
@@ -435,5 +451,5 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     appendLog('Microphone access released and call ended.', 'system');
   }, [apiUrl, appendLog, cleanupCall]);
 
-  return { messages, isConnected, sessionId, isInCall, isPttActive, connectToServer, stopCall, connectToPeer };
+  return { messages, isConnected, sessionId, isInCall, isPttActive, effects, connectToServer, stopCall, connectToPeer };
 };
