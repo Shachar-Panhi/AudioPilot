@@ -1,12 +1,14 @@
 #include "ThirdParty/RtpCpp/RtpPacket.hpp"
 #include "WavLoader.hpp"
 #include "api/CallPipeline.hpp"
+#include "api/CommandParser.hpp"
 #include "api/OpusTranscoder.hpp"
 #include "api/PeerConnection.hpp"
 #include "dsp/AudioMetrics.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
@@ -20,10 +22,14 @@
 #include <numbers>
 #include <ranges>
 #include <span>
+#include <stop_token>
+#include <thread>
 #include <utility>
 #include <vector>
 
 using CAM::API::CallPipeline;
+using CAM::API::CommandParser;
+using CAM::API::SetAgc;
 using CAM::API::OpusTranscoder;
 using CAM::API::PeerConnection;
 using CAM::DSP::rms;
@@ -132,6 +138,11 @@ namespace {
         }
 
         uint16_t next_sequence() { return sequence_++; }
+
+        // like a voice command from the listener, who hears this call
+        std::expected<void, std::string> apply(const CAM::API::EffectCommand& command) {
+            return pipeline_->apply_command(command);
+        }
 
     private:
         OpusTranscoder source_ = make_transcoder();
@@ -320,8 +331,7 @@ TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
 
 TEST_CASE("Commands are refused until their effect is in the pipeline", "[CallPipeline]") {
     using CAM::API::EffectCommand;
-    const auto command = GENERATE(EffectCommand{CAM::API::SetAgc{.level_ = 50}},
-                                  EffectCommand{CAM::API::SetPitch{.semitones_ = -6}},
+    const auto command = GENERATE(EffectCommand{CAM::API::SetPitch{.semitones_ = -6}},
                                   EffectCommand{CAM::API::SetMixing{.object_ = "rain"}},
                                   EffectCommand{CAM::API::ResetEffects{}});
 
@@ -340,4 +350,116 @@ TEST_CASE("A refused command leaves the effects as they were", "[CallPipeline]")
     const auto before = pipeline->effects();
     REQUIRE_FALSE(pipeline->apply_command(CAM::API::SetMixing{.object_ = "rain"}).has_value());
     CHECK(pipeline->effects() == before);
+}
+
+namespace {
+    // speech_clean.wav in whole frames, quiet enough that the AGC has plenty to raise
+    std::vector<float> quiet_speech() {
+        auto clip = CAM::Tests::load_wav(CAM::Tests::test_data_path("speech_clean.wav"));
+        if (!clip) {
+            FAIL(clip.error());
+        }
+        clip->resize(clip->size() - (clip->size() % kFrameSize));
+        const float factor = 0.05F / CAM::DSP::peak(*clip);
+        std::ranges::transform(*clip, clip->begin(), [factor](float sample) { return sample * factor; });
+        return std::move(*clip);
+    }
+
+    // what the listener hears of the partner saying `input`
+    std::vector<float> heard(TestCall& call, std::span<const float> input, bool mute_voice = false) {
+        std::vector<float> output;
+        for (size_t start = 0; start < input.size(); start += kFrameSize) {
+            const Frame frame = call.send(input.subspan(start, kFrameSize), mute_voice);
+            output.insert(output.end(), frame.begin(), frame.end());
+        }
+        return output;
+    }
+
+    // the same, the second time it's said, once the AGC has settled on the first
+    std::vector<float> heard_settled(TestCall& call, std::span<const float> input) {
+        heard(call, input);
+        return heard(call, input);
+    }
+}
+
+TEST_CASE("agc N turns the AGC on at that level, and agc 0 turns it off", "[CallPipeline]") {
+    auto pipeline = make_pipeline();
+    for (int level = 1; level <= CommandParser::kMaxAgc; ++level) {
+        CAPTURE(level);
+        REQUIRE(pipeline->apply_command(SetAgc{.level_ = level}).has_value());
+        CHECK(pipeline->effects().agc_ == level);
+    }
+    REQUIRE(pipeline->apply_command(SetAgc{.level_ = 0}).has_value());
+    CHECK_FALSE(pipeline->effects().agc_.has_value());
+}
+
+TEST_CASE("With the AGC off quiet speech stays quiet, and each higher agc level raises it more", "[CallPipeline]") {
+    const auto input = quiet_speech();
+
+    TestCall off_call;
+    const float off = rms(heard_settled(off_call, input));
+    CHECK(off > rms(input) * 0.8F);
+    CHECK(off < rms(input) * 1.25F);
+
+    float previous = off;
+    for (const int level : {CommandParser::kMaxAgc / 10, CommandParser::kMaxAgc / 2, CommandParser::kMaxAgc}) {
+        CAPTURE(level);
+        TestCall call;
+        REQUIRE(call.apply(SetAgc{.level_ = level}).has_value());
+        const float raised = rms(heard_settled(call, input));
+        CHECK(raised > previous * 1.1F);
+        previous = raised;
+    }
+}
+
+TEST_CASE("agc 0 brings the partner's voice back to its own level", "[CallPipeline]") {
+    const auto input = quiet_speech();
+    TestCall off_call;
+    const float off = rms(heard_settled(off_call, input));
+
+    TestCall call;
+    REQUIRE(call.apply(SetAgc{.level_ = CommandParser::kMaxAgc}).has_value());
+    CHECK(rms(heard_settled(call, input)) > off * 2.0F);
+    REQUIRE(call.apply(SetAgc{.level_ = 0}).has_value());
+    CHECK_THAT(rms(heard_settled(call, input)), Catch::Matchers::WithinRel(off, 0.05F));
+}
+
+TEST_CASE("The AGC holds its gain while the partner holds PTT", "[CallPipeline]") {
+    const auto input = quiet_speech();
+    const auto first_second = std::span(input).first(static_cast<size_t>(OpusTranscoder::kSampleRate));
+    const auto two_seconds = std::vector<float>(2 * static_cast<size_t>(OpusTranscoder::kSampleRate));
+
+    // settled, then two seconds of PTT, then speech again
+    TestCall call;
+    REQUIRE(call.apply(SetAgc{.level_ = CommandParser::kMaxAgc}).has_value());
+    const auto settled = heard_settled(call, input);
+    heard(call, two_seconds, true);
+    const float after_ptt = rms(heard(call, first_second));
+
+    // a new AGC needs about a second of speech to settle, so that's what a reset would sound like
+    TestCall fresh_call;
+    REQUIRE(fresh_call.apply(SetAgc{.level_ = CommandParser::kMaxAgc}).has_value());
+    const float fresh = rms(heard(fresh_call, first_second));
+
+    CHECK(after_ptt > fresh * 1.5F);
+    CHECK_THAT(after_ptt, Catch::Matchers::WithinRel(rms(std::span(settled).first(first_second.size())), 0.25F));
+}
+
+TEST_CASE("The AGC level can change from another thread while packets are processed", "[CallPipeline]") {
+    // run under the TSan preset to check for data races. here it checks every frame still comes out valid
+    const auto input = quiet_speech();
+    TestCall call;
+    std::vector<float> output;
+    int refused = 0; // read only after the controller is joined
+    {
+        // commands arrive on the io thread while process() runs on the RTP thread
+        const std::jthread controller([&call, &refused](const std::stop_token& stop) {
+            for (int level = 0; !stop.stop_requested(); level = (level + 7) % (CommandParser::kMaxAgc + 1)) {
+                refused += call.apply(SetAgc{.level_ = level}).has_value() ? 0 : 1;
+            }
+        });
+        output = heard_settled(call, input);
+    }
+    CHECK(refused == 0);
+    CHECK(std::ranges::all_of(output, [](float sample) { return std::isfinite(sample) && std::abs(sample) <= 1.0F; }));
 }
