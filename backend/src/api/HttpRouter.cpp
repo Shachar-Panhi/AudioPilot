@@ -99,6 +99,12 @@ namespace CAM::API {
             ws_manager_->get_session(target_id)->dispatch_message(json_str.value());
         }
 
+        // every effect starts off. after "match", so the frontend is already in the call
+        if (coordinator_ != nullptr) {
+            coordinator_->send_effects_update(session_id);
+            coordinator_->send_effects_update(target_id);
+        }
+
         pc1->initialize_webrtc();
         pc2->initialize_webrtc();
 

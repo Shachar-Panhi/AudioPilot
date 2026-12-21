@@ -32,12 +32,17 @@ namespace CAM::API {
         
         void disconnect_session(const std::string& session_id);
 
+        // sends the user their effects, e.g. at the start of a call. must run on the io executor
+        void send_effects_update(const std::string& session_id);
+
     private:
         PTTHandler::TranscriptCallback make_transcript_callback();
 
         // must run on the io executor
         void apply_command(const std::string& session_id, const std::string& command_text,
                            const std::optional<EffectCommand>& command);
+        void send_effects_update(const std::string& session_id, const EffectState& effects,
+                                 std::optional<std::string> error);
 
         boost::asio::any_io_executor executor_;
         std::shared_ptr<WebsocketManager> ws_manager_;    
