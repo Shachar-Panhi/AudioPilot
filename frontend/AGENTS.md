@@ -61,7 +61,7 @@ When adding a packet type:
 - `initCall()` is idempotent. It's called on `match` and again when the offer arrives, and it waits for the mic before adding tracks.
 - ICE candidates that arrive before `setRemoteDescription` go into `iceCandidateQueueRef` and are added after it. Keep that order.
 - **The SDP answer is rewritten on purpose** to pin the Opus settings: frame size, bitrate, channels, sample rate, CBR and DTX. The sender's `maxBitrate` is capped as well. The backend's Opus decoding (`OpusTranscoder`) and PTT packet handling depend on these settings, so change both sides together.
-- The `getUserMedia` constraints match those Opus settings.
+- The `getUserMedia` constraints match those Opus settings. `autoGainControl` is off, because the backend levels each listener's incoming voice with its own AGC, and two AGCs in a row fight. Turn it back on if users who don't use `agc` sound too quiet, or Whisper misses quiet commands.
 
 ## PTT
 
