@@ -6,6 +6,7 @@
 #include <memory>
 
 using CAM::API::Bridge;
+using CAM::API::CommandResult;
 using CAM::API::PeerConnection;
 using CAM::API::ResetEffects;
 using CAM::API::SetAgc;
@@ -33,18 +34,31 @@ TEST_CASE("Someone outside the call has no pipeline to change", "[Bridge]") {
     const auto bridge = make_bridge();
 
     CHECK(bridge->incoming_pipeline("C") == nullptr);
+    CHECK_FALSE(bridge->effects("C").has_value());
     const auto applied = bridge->apply_command("C", ResetEffects{});
     REQUIRE_FALSE(applied.has_value());
     CHECK(applied.error() == "there's no call audio to change");
 }
 
-TEST_CASE("A command reaches the speaker's pipeline and returns its answer", "[Bridge]") {
+TEST_CASE("A command returns the speaker's pipeline's answer and their effects", "[Bridge]") {
     const auto bridge = make_bridge();
 
-    // the pipeline's own answer, not the bridge's "no call audio"
-    const auto applied = bridge->apply_command("A", SetAgc{.level_ = 50});
+    const auto result = bridge->apply_command("A", SetAgc{.level_ = 50});
     const auto expected = bridge->incoming_pipeline("A")->apply_command(SetAgc{.level_ = 50});
-    REQUIRE_FALSE(applied.has_value());
+    REQUIRE(result.has_value());
     REQUIRE_FALSE(expected.has_value());
-    CHECK(applied.error() == expected.error());
+    // a refusal is the pipeline's answer for the speaker, not a failure to reach it
+    CHECK(result.value_or(CommandResult{}).refusal_ == expected.error());
+    CHECK(result.value_or(CommandResult{}).effects_ == bridge->incoming_pipeline("A")->effects());
+}
+
+TEST_CASE("A user's effects are the ones in their incoming pipeline", "[Bridge]") {
+    const auto bridge = make_bridge();
+
+    for (const auto* session : {"A", "B"}) {
+        CAPTURE(session);
+        const auto effects = bridge->effects(session);
+        REQUIRE(effects.has_value());
+        CHECK(effects == bridge->incoming_pipeline(session)->effects());
+    }
 }

@@ -7,6 +7,7 @@
 
 using CAM::API::ApiResponsePacket;
 using CAM::API::ConnectionPacket;
+using CAM::API::EffectsUpdatePacket;
 using CAM::API::HttpCallRequest;
 using CAM::API::HttpEndCallRequest;
 using CAM::API::HttpPttRequest;
@@ -38,6 +39,26 @@ TEST_CASE("Server packets serialize with the field names the frontend expects", 
         const auto json = serialize_json(packet);
         REQUIRE(json);
         CHECK(*json == R"({"type":"api_response","action":"disconnect","status":"partner_disconnected"})");
+    }
+
+    SECTION("effects_update writes every field, with null for what's off") {
+        const auto json = serialize_json(EffectsUpdatePacket{});
+        REQUIRE(json);
+        CHECK(*json == R"({"type":"effects_update","agc":null,"pitch":null,"mixing":null,"error":null})");
+    }
+
+    SECTION("effects_update with values") {
+        const auto json = serialize_json(
+            EffectsUpdatePacket{.agc = 50, .pitch = -6, .mixing = "rain", .error = "Pitch shift isn't available yet"});
+        REQUIRE(json);
+        CHECK(*json ==
+              R"({"type":"effects_update","agc":50,"pitch":-6,"mixing":"rain","error":"Pitch shift isn't available yet"})");
+    }
+
+    SECTION("an ICE candidate without sdpMid writes it as null") {
+        const auto json = serialize_json(IceOfferPacket{.session_id = "abc", .candidate = "candidate:1"});
+        REQUIRE(json);
+        CHECK(*json == R"({"session_id":"abc","candidate":"candidate:1","sdpMid":null})");
     }
 
     SECTION("connection") {
