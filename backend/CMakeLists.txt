@@ -176,7 +176,7 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/PeerConnection.cpp" "src/api/PeerConnectionManager.cpp" "src/ThirdParty/RtpCpp/SmallVector.cpp"
 "src/api/Bridge.cpp" "src/api/BridgeManager.cpp" "src/api/CallPipeline.cpp"
 "src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/NoiseSuppressor.cpp"
-"src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp"
+"src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp" "src/api/CommandRouter.cpp"
 "src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
 "src/dsp/MixingSampleLoader.cpp" "src/dsp/Mixer.cpp" "src/dsp/AudioConversion.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
