@@ -94,6 +94,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - A payload that can't be decoded becomes silence. Invalid RTP is dropped. Never fall back to sending the original packet, because it could leak what was said during PTT.
   - It has its own `OpusTranscoder`, separate from `PTTHandler`'s, because Opus carries state between packets and `PTTHandler` skips late ones.
   - `apply_command()` is where an effect takes its voice command. A command for an effect that isn't in the pipeline yet is refused as not available yet. It runs on the io thread while `process()` runs on the RTP thread.
+  - `reset` puts every effect back the way it is at the start of a call: the AGC is turned off and reset, so its gain goes straight back to unity and it forgets the speech it heard, and the mixer is removed through the same mutex swap. A new effect in the pipeline must be turned off in `reset_effects()` too.
 - `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
@@ -110,7 +111,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - `grammars/commands.gbnf` (strict) and `commands-flexible.gbnf` limit what Whisper can output. `main.cpp` picks which one is used.
 - **When the vocabulary changes, keep these in sync:**
   - New mixing object: add it to `CommandParser::kMixingObjects` and both `.gbnf` files, and add its sound as `src/dsp/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.
-  - New command or changed limit: update the parser, `CommandRouter`, `CallPipeline::apply_command()`, both `.gbnf` files, and the hardcoded example lines in `CommandParser::whisper_prompt()`. `CommandRouter` takes new mixing objects from `kMixingObjects` on its own.
+  - New command or changed limit: update the parser, `CommandRouter`, `CallPipeline::apply_command()` (and `reset_effects()` for a new effect), both `.gbnf` files, and the hardcoded example lines in `CommandParser::whisper_prompt()`. `CommandRouter` takes new mixing objects from `kMixingObjects` on its own.
 
 ## Do not edit
 
