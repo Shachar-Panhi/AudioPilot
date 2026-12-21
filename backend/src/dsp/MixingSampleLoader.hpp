@@ -3,8 +3,10 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace CAM::DSP {
@@ -35,5 +37,16 @@ namespace CAM::DSP {
     // file outside sounds_dir
     [[nodiscard]] std::expected<std::vector<float>, std::string>
     load_mixing_sample(const std::filesystem::path& sounds_dir, std::string_view name);
+
+    // every mixing sound, loaded once at startup and only read after that. shared, so mixers don't copy them
+    struct MixingSamples {
+        // keyed by the names in CommandParser::kMixingObjects
+        std::unordered_map<std::string_view, std::shared_ptr<const std::vector<float>>> sounds_;
+        std::vector<std::string> errors_; // why each missing sound didn't load
+    };
+
+    // load_mixing_sample for every name in CommandParser::kMixingObjects. a sound that fails is left out, with its
+    // error kept, and the rest still load
+    [[nodiscard]] MixingSamples load_mixing_samples(const std::filesystem::path& sounds_dir);
 
 } // namespace CAM::DSP

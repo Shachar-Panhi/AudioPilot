@@ -68,7 +68,7 @@ TEST_CASE("Settings build the effect they belong to, with those settings", "[Eff
 
     // the sound arrives too: mixed into silence, it comes out as is
     const std::vector<float> sound = {0.1F, -0.1F};
-    auto mixer = build(Mixer::Settings{.samples_ = sound, .gain_ = 1.0F});
+    auto mixer = build(Mixer::Settings{.samples_ = std::make_shared<const std::vector<float>>(sound), .gain_ = 1.0F});
     std::vector<float> frame(sound.size(), 0.0F);
     mixer->process(frame);
     CHECK(frame == sound);
@@ -99,7 +99,7 @@ TEST_CASE("Settings an effect can't be built with are rejected", "[EffectFactory
     CHECK_FALSE(adaptive_agc.error().empty());
 
     // and Mixer::create's, including for EffectType::kMixer, whose default settings have no sound
-    CHECK_FALSE(make_effect(Mixer::Settings{.samples_ = {0.1F}, .gain_ = kNan}));
+    CHECK_FALSE(make_effect(Mixer::Settings{.samples_ = std::make_shared<const std::vector<float>>(1, 0.1F), .gain_ = kNan}));
     const auto mixer = make_effect(EffectType::kMixer);
     REQUIRE_FALSE(mixer);
     CHECK_FALSE(mixer.error().empty());
@@ -119,7 +119,7 @@ TEST_CASE("make_effect_as hands the effect back as itself, with its settings and
     CHECK((*simple_agc)->target_rms() == Agc::kDefaultTargetRms / 2.0F);
 
     const std::vector<float> sound = {0.1F, -0.1F};
-    auto mixer = make_effect_as<Mixer>({.samples_ = sound, .gain_ = 0.5F});
+    auto mixer = make_effect_as<Mixer>({.samples_ = std::make_shared<const std::vector<float>>(sound), .gain_ = 0.5F});
     REQUIRE(mixer);
     CHECK((*mixer)->gain() == 0.5F);
 }

@@ -2,6 +2,8 @@
 #include "api/coordinator.hpp"
 #include "api/PeerConnectionManager.hpp"
 #include "api/STTHandler.hpp"
+#include "api/CommandParser.hpp"
+#include "dsp/MixingSampleLoader.hpp"
 
 #include <memory>
 #include <spdlog/spdlog.h>
@@ -27,12 +29,22 @@ int main() {
         return 1;
     }
 
+    // every mixing sound, loaded once so a command never reads a file or resamples during a call
+    auto mixing_samples =
+        std::make_shared<const CAM::DSP::MixingSamples>(CAM::DSP::load_mixing_samples(MIXING_SOUNDS_DIR));
+    for (const auto& error : mixing_samples->errors_) {
+        spdlog::warn("Mixing sound not available: {}", error);
+    }
+    spdlog::info("Loaded {} of {} mixing sounds", mixing_samples->sounds_.size(),
+                 CAM::API::CommandParser::kMixingObjects.size());
+
     boost::asio::io_context io_context;
 
     auto ws_manager = std::make_shared<CAM::API::WebsocketManager>();
     auto pc_manager = std::make_shared<CAM::API::PeerConnectionManager>();
 
-    CAM::API::Coordinator coordinator(io_context.get_executor(), ws_manager, pc_manager, std::move(*stt_result));
+    CAM::API::Coordinator coordinator(io_context.get_executor(), ws_manager, pc_manager, std::move(*stt_result),
+                                      std::move(mixing_samples));
     auto ws_callback = coordinator.process_ws_callback();
     auto api_callback = coordinator.process_http_callback();
 

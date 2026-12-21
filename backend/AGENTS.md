@@ -67,9 +67,9 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - Build effects with `make_effect` (`src/dsp/EffectFactory.hpp`), not their constructors or `create()`. Pass an `EffectType` for the default settings, or an `EffectSettings` variant, whose alternative picks the effect. It returns a `unique_ptr<Effect>` or the error. Controls outside `Effect`, like `AdaptiveAgc::set_level()`, need the concrete type: get it from `make_effect_as<T>(settings)`, which builds through `make_effect` and hands the effect back as itself.
   - A new effect gets a `Settings` struct, an `EffectType` value, an alternative in `EffectSettings`, a `build()` overload and a `switch` case in `EffectFactory.cpp`, and tests in `EffectFactoryTests.cpp`.
 - `Mixer` (`src/dsp/Mixer.hpp`) is the effect for `mixing <object>`. It adds a looping sound to every frame at a gain, carrying on where the last frame stopped, and soft clips the sum.
-  - Its `Settings` hold the samples, so it never reads files. Load them first with `load_mixing_sample()`. `make_effect(EffectType::kMixer)` fails, since there's no default sound.
+  - Its `Settings` hold the samples, so it never reads files. They're a `shared_ptr` to a sound loaded by `load_mixing_samples()`, so building a mixer doesn't copy it. `make_effect(EffectType::kMixer)` fails, since there's no default sound.
   - `soft_clip()` leaves samples up to `kSoftClipKnee` alone and bends louder ones toward ±1 with tanh, so normal speech isn't touched. The knee and the default gain are constants in that header.
-  - It isn't wired into the call yet. To change the sound, build a new `Mixer` off the RTP thread; it has no setters.
+  - It has no setters, so a new sound, or the same one from the start, means a new `Mixer`, built off the RTP thread.
 - `src/dsp/AudioConversion.hpp` converts loaded audio toward the call's format. It runs at load time, off the RTP thread.
   - `stereo_to_mono()` averages each left/right pair, so it can't clip, but it can be up to ~3dB quieter than the channels. It fails when the channels cancel out (one roughly the other upside down), judged by `kMaxDownmixLossDb`. Only stereo is supported.
   - `resample()` converts mono samples between sample rates with libsamplerate's best filter, which removes what's too high for the new rate instead of letting it fold back as noise. The same rate in and out returns a copy. The best filter is the slowest, and on long files the wait is noticeable, which matters if a sound is converted when its command arrives rather than in advance.
@@ -78,20 +78,23 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - `read_call_wav()` also requires the call's format.
   - `load_mixing_sample()` loads the sound for `mixing <object>`, `<object>.wav` from the folder it's given. It only looks up names in `CommandParser::kMixingObjects`, so a name can't reach a file outside that folder. The backend's folder is `MIXING_SOUNDS_DIR`, set in `CMakeLists.txt`.
   - `load_mixing_sample()` converts a file that isn't in the call's format: stereo is mixed down with `stereo_to_mono()` first, then another rate goes through `resample()`. Each step only runs when the file needs it. More than 2 channels are rejected. `read_call_wav()` stays strict on purpose, so a test clip in the wrong format fails instead of being converted.
+  - `load_mixing_samples()` runs `load_mixing_sample()` for every mixing object. A sound that fails is left out with its error kept, and the rest still load. `main.cpp` calls it once at startup and logs the errors, so a command never reads a file or resamples during a call.
   - They read files and allocate, so keep them off the RTP thread.
 - `src/dsp/sounds/` holds one `<object>.wav` per mixing object. The mixer loops them under the call, so a new sound must be:
-  - PCM, no longer than `kMaxWavDurationSec`, and best converted to the call's format (mono at `OpusTranscoder::kSampleRate`) with ffmpeg. The loader converts channels and rate itself, but resampling slows loading and a stereo mix-down can leave the sound quieter than the others.
+  - PCM, no longer than `kMaxWavDurationSec`, and best converted to the call's format (mono at `OpusTranscoder::kSampleRate`) with ffmpeg. The loader converts channels and rate itself, but resampling slows startup and a stereo mix-down can leave the sound quieter than the others.
   - As loud as the others. Compare integrated loudness (LUFS) with ffmpeg's `ebur128` filter, not RMS, since RMS overrates low rumble.
   - Free of clicks where it wraps from its end back to its start. Crossfade the end into the start if it isn't.
   - dr_wav's implementation is compiled once, in the `dr_wav` target that `CMakeLists.txt` generates, so `src/` only includes `dr_wav.h`.
 - Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/dsp/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
 - `CallPipeline` (`src/api/CallPipeline.hpp`) carries one direction of a call: decode, encode, and back into the same RTP packet. `Bridge` owns two, one per direction. Call effects go between the decode and the encode.
   - Its `AdaptiveAgc` levels the partner's voice for the listener (`agc <level>`). It's built with `make_effect_as`, starts off, and is never replaced, since its level changes while `process()` runs. It runs first, so it levels only the voice, and it also gets PTT's silence, which holds its gain, so it isn't reset after PTT.
+  - Its mixer plays the listener's `mixing <object>` sound after the AGC, from the sounds it was given at startup. Each command builds a new `Mixer` outside a mutex and swaps it in under it, so `process()` waits at most for a pointer swap, and the old mixer is freed on the io thread. A sound that didn't load is refused as not available.
+  - The sound only plays under the partner's audio: a frame quieter than `kSilenceRms` (PTT, or a muted mic) gets no sound, and the sound waits where it was. This is decided before the AGC, because a boost the AGC holds through a pause could lift digital silence over the threshold.
   - One packet in gives one packet out with the same header, so sequence numbers and timestamps are never rewritten. PTT mutes the voice instead of dropping packets to keep it that way.
   - A payload that can't be decoded becomes silence. Invalid RTP is dropped. Never fall back to sending the original packet, because it could leak what was said during PTT.
   - It has its own `OpusTranscoder`, separate from `PTTHandler`'s, because Opus carries state between packets and `PTTHandler` skips late ones.
   - `apply_command()` is where an effect takes its voice command. A command for an effect that isn't in the pipeline yet is refused as not available yet. It runs on the io thread while `process()` runs on the RTP thread.
-- `main.cpp` builds `STTHandler`, the managers and `Coordinator`, then runs one `io_context`.
+- `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
 - Resource-owning classes delete copy and move.

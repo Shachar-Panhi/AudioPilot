@@ -19,8 +19,9 @@ namespace CAM::API {
             return std::move(ptt.value());
         }
 
-        std::unique_ptr<CallPipeline> init_pipeline(const std::string& session_id) {
-            auto pipeline = CallPipeline::create(session_id);
+        std::unique_ptr<CallPipeline> init_pipeline(const std::string& session_id,
+                                                    const std::shared_ptr<const DSP::MixingSamples>& mixing_samples) {
+            auto pipeline = CallPipeline::create(session_id, mixing_samples);
             if (!pipeline) {
                 spdlog::error("Failed to create CallPipeline for session {}: {}", session_id, pipeline.error());
                 return nullptr;
@@ -34,15 +35,16 @@ namespace CAM::API {
                    std::string session1_id,
                    std::string session2_id,
                    const std::shared_ptr<STTHandler>& stt_handler,
-                   const PTTHandler::TranscriptCallback& on_transcript)
+                   const PTTHandler::TranscriptCallback& on_transcript,
+                   const std::shared_ptr<const DSP::MixingSamples>& mixing_samples)
         : peer1_(std::move(peer1)),
           peer2_(std::move(peer2)),
           session1_id_(std::move(session1_id)),
           session2_id_(std::move(session2_id)),
           ptt_handler1_(init_ptt_handler(session1_id_, stt_handler, on_transcript)),
           ptt_handler2_(init_ptt_handler(session2_id_, stt_handler, on_transcript)),
-          pipeline1_(init_pipeline(session1_id_)),
-          pipeline2_(init_pipeline(session2_id_)) {}
+          pipeline1_(init_pipeline(session1_id_, mixing_samples)),
+          pipeline2_(init_pipeline(session2_id_, mixing_samples)) {}
 
     bool Bridge::contains(const std::string& session_id) const {
         return session1_id_ == session_id || session2_id_ == session_id;

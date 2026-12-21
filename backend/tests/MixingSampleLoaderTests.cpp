@@ -8,6 +8,7 @@
 
 #include <dr_wav.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -22,6 +23,7 @@
 using Catch::Matchers::WithinAbs;
 using CAM::DSP::kMaxWavDurationSec;
 using CAM::DSP::load_mixing_sample;
+using CAM::DSP::load_mixing_samples;
 using CAM::DSP::read_call_wav;
 using CAM::DSP::read_wav;
 
@@ -300,4 +302,36 @@ TEST_CASE("Every recorded test clip loads in the call's format", "[MixingSampleL
         ++clips;
     }
     CHECK(clips > 0);
+}
+
+TEST_CASE("load_mixing_samples loads every mixing sound from the backend's folder", "[MixingSampleLoader]") {
+    const auto samples = load_mixing_samples(MIXING_SOUNDS_DIR);
+    CHECK(samples.errors_.empty());
+    REQUIRE(samples.sounds_.size() == CAM::API::CommandParser::kMixingObjects.size());
+    for (const auto name : CAM::API::CommandParser::kMixingObjects) {
+        CAPTURE(name);
+        const auto found = samples.sounds_.find(name);
+        REQUIRE(found != samples.sounds_.end());
+        REQUIRE(found->second != nullptr);
+        CHECK(*found->second == load_mixing_sample(MIXING_SOUNDS_DIR, name).value_or(std::vector<float>{}));
+    }
+}
+
+TEST_CASE("A sound that doesn't load is left out, and the rest still load", "[MixingSampleLoader]") {
+    const auto dir = scratch_dir("mixing_samples");
+    const auto loads = CAM::API::CommandParser::kMixingObjects.front();
+    const auto broken = CAM::API::CommandParser::kMixingObjects.back();
+    write_wav(dir / std::format("{}.wav", loads), call_format(), pcm16({16384, -16384}));
+    {
+        std::ofstream not_a_wav(dir / std::format("{}.wav", broken));
+        not_a_wav << "not a wav file";
+    }
+
+    // every other object has no file at all
+    const auto samples = load_mixing_samples(dir);
+    REQUIRE(samples.sounds_.size() == 1);
+    REQUIRE(samples.sounds_.contains(loads));
+    CHECK(*samples.sounds_.at(loads) == std::vector<float>{0.5F, -0.5F});
+    CHECK(samples.errors_.size() == CAM::API::CommandParser::kMixingObjects.size() - 1);
+    CHECK(std::ranges::any_of(samples.errors_, [&](const std::string& error) { return error.contains(broken); }));
 }

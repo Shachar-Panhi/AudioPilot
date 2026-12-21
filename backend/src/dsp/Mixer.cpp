@@ -7,10 +7,10 @@
 namespace CAM::DSP {
 
     std::expected<Mixer, std::string> Mixer::create(Settings settings) {
-        if (settings.samples_.empty()) {
+        if (!settings.samples_ || settings.samples_->empty()) {
             return std::unexpected("Mixer: there's no sound to mix");
         }
-        if (!std::ranges::all_of(settings.samples_, [](float sample) { return std::isfinite(sample); })) {
+        if (!std::ranges::all_of(*settings.samples_, [](float sample) { return std::isfinite(sample); })) {
             return std::unexpected("Mixer: the sound has a sample that isn't a finite number");
         }
         if (!std::isfinite(settings.gain_) || settings.gain_ < 0.0F) {
@@ -19,12 +19,14 @@ namespace CAM::DSP {
         return Mixer(std::move(settings.samples_), settings.gain_);
     }
 
-    Mixer::Mixer(std::vector<float> samples, float gain) noexcept : samples_(std::move(samples)), gain_(gain) {}
+    Mixer::Mixer(std::shared_ptr<const std::vector<float>> samples, float gain) noexcept
+        : samples_(std::move(samples)), gain_(gain) {}
 
     void Mixer::process(std::span<float> frame) {
+        const std::vector<float>& sound = *samples_;
         for (float& sample : frame) {
-            sample = soft_clip(sample + (gain_ * samples_[position_]));
-            if (++position_ == samples_.size()) {
+            sample = soft_clip(sample + (gain_ * sound[position_]));
+            if (++position_ == sound.size()) {
                 position_ = 0;
             }
         }

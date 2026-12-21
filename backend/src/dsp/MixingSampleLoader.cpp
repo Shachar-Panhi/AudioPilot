@@ -114,4 +114,17 @@ namespace CAM::DSP {
         return to_call_format(std::move(*audio), path);
     }
 
+    MixingSamples load_mixing_samples(const std::filesystem::path& sounds_dir) {
+        MixingSamples samples;
+        for (const auto name : API::CommandParser::kMixingObjects) {
+            auto sound = load_mixing_sample(sounds_dir, name);
+            if (sound) {
+                samples.sounds_.emplace(name, std::make_shared<const std::vector<float>>(std::move(*sound)));
+            } else {
+                samples.errors_.push_back(std::move(sound.error()));
+            }
+        }
+        return samples;
+    }
+
 } // namespace CAM::DSP

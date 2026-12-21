@@ -25,7 +25,8 @@ namespace CAM::API {
         Coordinator(boost::asio::any_io_executor executor,
             std::shared_ptr<WebsocketManager> ws_manager,
             std::shared_ptr<PeerConnectionManager> pc_manager,
-            std::shared_ptr<STTHandler> stt_handler);
+            std::shared_ptr<STTHandler> stt_handler,
+            std::shared_ptr<const DSP::MixingSamples> mixing_samples);
         
         WsCallback process_ws_callback(); 
         ApiCallback process_http_callback();  

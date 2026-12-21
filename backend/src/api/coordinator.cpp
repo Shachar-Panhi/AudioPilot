@@ -34,10 +34,12 @@ namespace CAM::API {
 
     Coordinator::Coordinator(boost::asio::any_io_executor executor,
         std::shared_ptr<WebsocketManager> ws_manager,
-        std::shared_ptr<PeerConnectionManager> pc_manager, std::shared_ptr<STTHandler> stt_handler)
+        std::shared_ptr<PeerConnectionManager> pc_manager, std::shared_ptr<STTHandler> stt_handler,
+        std::shared_ptr<const DSP::MixingSamples> mixing_samples)
     : executor_(std::move(executor)), ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
         bridge_manager_(std::make_shared<BridgeManager>(std::move(stt_handler),
-                                                        make_transcript_callback())),
+                                                        make_transcript_callback(),
+                                                        std::move(mixing_samples))),
         router_(ws_manager_, pc_manager_, bridge_manager_, *this) {}
 
     PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
