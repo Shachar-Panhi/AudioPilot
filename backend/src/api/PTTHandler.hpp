@@ -52,8 +52,8 @@ namespace CAM::API {
         void start();
         void stop();
 
-        // decodes every packet, also while idle. returns true if it belongs to a PTT recording, false if it should
-        // be forwarded to the call partner
+        // decodes every packet, also while idle. returns true if it belongs to a PTT recording, so the call
+        // partner must not hear it
         bool process_packet(const rtc::binary& packet);
 
     private:
