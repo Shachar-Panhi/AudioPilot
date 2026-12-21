@@ -6,6 +6,7 @@
 #include "dsp/VoiceActivityDetector.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
@@ -273,42 +274,41 @@ TEST_CASE("Targets are kept within the supported range", "[AdaptiveAgc]") {
     }
 }
 
-TEST_CASE("Voice command levels map onto the target range", "[AdaptiveAgc]") {
+TEST_CASE("Voice command levels set how much of the correction is applied", "[AdaptiveAgc]") {
     auto agc = make_agc();
+    CHECK(agc->strength() == 1.0F);
 
-    SECTION("level 0 turns the AGC off, and setting a target turns it back on") {
+    SECTION("level 0 turns the AGC off, the middle level applies half and the top level all of it") {
         agc->set_level(0);
-        CHECK(agc->target_rms() == 0.0F);
-        agc->set_target_rms(Agc::kDefaultTargetRms);
-        CHECK(agc->target_rms() == Agc::kDefaultTargetRms);
-    }
-
-    SECTION("the middle level is the default target and the top level is the loudest") {
+        CHECK(agc->strength() == 0.0F);
         agc->set_level(AdaptiveAgc::kMaxLevel / 2);
-        CHECK_THAT(agc->target_rms(), WithinRel(Agc::kDefaultTargetRms, 1e-5F));
+        CHECK_THAT(agc->strength(), WithinAbs(0.5F, 1e-6F));
         agc->set_level(AdaptiveAgc::kMaxLevel);
-        CHECK_THAT(agc->target_rms(), WithinRel(AdaptiveAgc::kMaxTargetRms, 1e-5F));
+        CHECK(agc->strength() == 1.0F);
     }
 
-    SECTION("every level is the same step in dB above the one before") {
-        const float expected_step =
-            (to_db(AdaptiveAgc::kMaxTargetRms) - to_db(AdaptiveAgc::kMinTargetRms)) / AdaptiveAgc::kMaxLevel;
-        agc->set_level(1);
-        float previous_db = to_db(agc->target_rms());
-        for (int level = 2; level <= AdaptiveAgc::kMaxLevel; ++level) {
+    SECTION("every level adds the same share") {
+        for (int level = 0; level <= AdaptiveAgc::kMaxLevel; ++level) {
             CAPTURE(level);
             agc->set_level(level);
-            const float target_db = to_db(agc->target_rms());
-            CHECK_THAT(target_db - previous_db, WithinAbs(expected_step, 1e-3F));
-            previous_db = target_db;
+            CHECK_THAT(agc->strength(),
+                       WithinAbs(static_cast<float>(level) / static_cast<float>(AdaptiveAgc::kMaxLevel), 1e-6F));
         }
     }
 
     SECTION("levels outside the scale are clamped to it") {
         agc->set_level(AdaptiveAgc::kMaxLevel + 1);
-        CHECK_THAT(agc->target_rms(), WithinRel(AdaptiveAgc::kMaxTargetRms, 1e-5F));
+        CHECK(agc->strength() == 1.0F);
         agc->set_level(-1);
-        CHECK(agc->target_rms() == 0.0F);
+        CHECK(agc->strength() == 0.0F);
+    }
+
+    SECTION("the level and the target are set independently") {
+        const float target = agc->target_rms();
+        agc->set_level(AdaptiveAgc::kMaxLevel / 4);
+        CHECK(agc->target_rms() == target);
+        agc->set_target_rms(AdaptiveAgc::kMaxTargetRms);
+        CHECK_THAT(agc->strength(), WithinAbs(0.25F, 1e-6F));
     }
 }
 
@@ -425,35 +425,85 @@ TEST_CASE("Quiet and loud recorded speech end up closer to each other and to the
     }
 }
 
-TEST_CASE("A higher level makes the same speech come out louder by the difference in targets", "[AdaptiveAgc]") {
-    // loud enough for most of the speech to reach either target within Agc's gain limits, and quiet enough that
-    // neither target comes near kMaxPeak
-    const auto clip = load_clip("speech_clean.wav");
-    const auto input = scaled(clip, 0.25F / peak(clip));
+TEST_CASE("With zero attack and release times, every speech frame ends on the level's share of Agc's gain", "[AdaptiveAgc]") {
+    const int level = GENERATE(AdaptiveAgc::kMaxLevel / 10, AdaptiveAgc::kMaxLevel / 2);
+    CAPTURE(level);
+    const auto input = load_clip("speech_clean.wav");
     const auto speech = speech_frames(input);
+    auto output = input;
+    auto agc = make_agc({.attack_ms_ = 0.0F, .release_ms_ = 0.0F});
+    agc->set_level(level);
+    process_in_frames(*agc, output);
 
-    const auto settled_output = [&](int level) {
-        auto agc = make_agc();
+    const float share = static_cast<float>(level) / static_cast<float>(AdaptiveAgc::kMaxLevel);
+    size_t checked = 0;
+    int speech_in_a_row = 0;
+    for (size_t index = 0; index < speech.size(); ++index) {
+        speech_in_a_row = speech[index] ? speech_in_a_row + 1 : 0;
+        const auto frame_in = frame_at(input, index);
+        // the share in dB of the gain that would reach the target, then Agc's limits
+        const float gain = std::clamp(std::pow(Agc::kDefaultTargetRms / rms(frame_in), share), Agc::kMinGain,
+                                      Agc::kMaxGain);
+        // skipped like in the full-strength test above
+        if (speech_in_a_row < AdaptiveAgc::kMinSpeechFrames || std::abs(frame_in.back()) < 1e-3F ||
+            peak(frame_in) * gain > AdaptiveAgc::kMaxPeak) {
+            continue;
+        }
+        CAPTURE(index);
+        CHECK_THAT(frame_at(output, index).back() / frame_in.back(), WithinRel(gain, 1e-4F));
+        ++checked;
+    }
+    CHECK(checked > 100);
+}
+
+TEST_CASE("A higher level moves quiet and loud speech further toward the target", "[AdaptiveAgc]") {
+    const auto clip = load_clip("speech_clean.wav");
+    constexpr std::array<int, 3> kLevels = {AdaptiveAgc::kMaxLevel / 10, AdaptiveAgc::kMaxLevel / 2,
+                                            AdaptiveAgc::kMaxLevel};
+
+    // the speech level once the AGC has settled on a first pass of the same clip
+    const auto settled_db = [](std::span<const float> input, const std::vector<bool>& speech, int level,
+                               float target_rms) {
+        auto agc = make_agc({.target_rms_ = target_rms});
         agc->set_level(level);
-        auto warm_up = input;
+        auto warm_up = std::vector<float>(input.begin(), input.end());
         process_in_frames(*agc, warm_up);
-        auto output = input;
+        auto output = std::vector<float>(input.begin(), input.end());
         process_in_frames(*agc, output);
-        return output;
+        return speech_level_db(output, speech, 0, speech.size());
     };
 
-    constexpr int kQuieter = AdaptiveAgc::kMaxLevel / 4;
-    constexpr int kLouder = AdaptiveAgc::kMaxLevel * 3 / 4;
-    auto agc = make_agc();
-    agc->set_level(kQuieter);
-    const float quieter_target = agc->target_rms();
-    agc->set_level(kLouder);
-    const float louder_target = agc->target_rms();
+    SECTION("quiet speech is raised more at each level, never past the target") {
+        const float target_db = to_db(Agc::kDefaultTargetRms);
+        const auto input = scaled(clip, 0.05F / peak(clip));
+        const auto speech = speech_frames(input);
+        float previous_db = speech_level_db(input, speech, 0, speech.size());
+        REQUIRE(previous_db < target_db - 10.0F);
+        for (const int level : kLevels) {
+            CAPTURE(level);
+            const float level_db = settled_db(input, speech, level, Agc::kDefaultTargetRms);
+            CHECK(level_db > previous_db + 0.5F);
+            CHECK(level_db < target_db + 1.0F);
+            previous_db = level_db;
+        }
+    }
 
-    // within half a dB: the softest sounds already need the most boost Agc allows, so they can't follow all the way
-    const float quieter_db = speech_level_db(settled_output(kQuieter), speech, 0, speech.size());
-    const float louder_db = speech_level_db(settled_output(kLouder), speech, 0, speech.size());
-    CHECK_THAT(louder_db - quieter_db, WithinAbs(to_db(louder_target / quieter_target), 0.5F));
+    SECTION("loud speech is lowered more at each level, ending near the target") {
+        // the quietest target: even at kMaxPeak, the clip's speech is only a few dB above the default one
+        const float target_db = to_db(AdaptiveAgc::kMinTargetRms);
+        const auto input = scaled(clip, AdaptiveAgc::kMaxPeak / peak(clip));
+        const auto speech = speech_frames(input);
+        float previous_db = speech_level_db(input, speech, 0, speech.size());
+        REQUIRE(previous_db > target_db + 5.0F);
+        for (const int level : kLevels) {
+            CAPTURE(level);
+            const float level_db = settled_db(input, speech, level, AdaptiveAgc::kMinTargetRms);
+            CHECK(level_db < previous_db - 0.5F);
+            // the gain follows the louder syllables, so speech sits a little below the target, as in the test above
+            CHECK(level_db > target_db - 6.0F);
+            previous_db = level_db;
+        }
+    }
 }
 
 TEST_CASE("The gain never jumps, between frames or inside them", "[AdaptiveAgc]") {

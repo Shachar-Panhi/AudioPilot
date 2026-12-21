@@ -13,7 +13,8 @@
 
 namespace CAM::DSP {
 
-    // automatic gain control for a live call. it aims for a target RMS level within Agc's gain limits, but:
+    // automatic gain control for a live call. it moves speech toward a target RMS level within Agc's gain limits, by as
+    // much of the way as set_level() asks for, but:
     //   - it adapts only on speech (VoiceActivityDetector) and holds the gain through pauses, so noise isn't pumped up
     //   - the gain falls quickly when speech gets louder (attack) and rises slowly when it gets quieter (release),
     //     and it's ramped sample by sample, so it doesn't jump
@@ -23,7 +24,7 @@ namespace CAM::DSP {
     // at the start of the next frame.
     class AdaptiveAgc final : public Effect {
     public:
-        // -26dBFS to -14dBFS, 6dB either side of Agc's default target, so the middle level is the default.
+        // the targets set_target_rms() takes: -26dBFS to -14dBFS, 6dB either side of Agc's default target.
         // speech peaks reach ~15dB above its RMS, so louder targets would keep running into kMaxPeak
         static constexpr float kMinTargetRms = 0.05F;
         static constexpr float kMaxTargetRms = 0.2F;
@@ -77,13 +78,13 @@ namespace CAM::DSP {
         // the gain then needs about a second of speech to settle again
         void reset() override;
 
-        // for "agc <level>". 0 turns the AGC off: the gain glides back to unity and stays there.
-        // 1 to kMaxLevel pick a target between kMinTargetRms and kMaxTargetRms, evenly spaced in dB, so each step
-        // sounds the same size and kMaxLevel / 2 is Agc::kDefaultTargetRms. like any adapting, the gain only moves
-        // toward a new target while there's speech
+        // for "agc <level>": how much of the correction toward the target is applied, as level / kMaxLevel of it in dB.
+        // so kMaxLevel brings speech all the way to the target, kMaxLevel / 2 halfway (the standard amount), and less
+        // only a little. 0 turns the AGC off: the gain glides back to unity and stays there. like any adapting, the
+        // gain only moves toward a new amount while there's speech
         void set_level(int level) noexcept;
 
-        // clamped to [kMinTargetRms, kMaxTargetRms]. turns the AGC back on if it was off. NaN is ignored
+        // clamped to [kMinTargetRms, kMaxTargetRms]. NaN is ignored
         void set_target_rms(float target_rms) noexcept;
 
         // change the times create() was given, e.g. for testbed experiments. invalid times (negative, NaN or
@@ -91,8 +92,10 @@ namespace CAM::DSP {
         void set_attack_ms(float attack_ms) noexcept;
         void set_release_ms(float release_ms) noexcept;
 
-        // 0 while the AGC is off
         [[nodiscard]] float target_rms() const noexcept { return target_rms_.load(std::memory_order_relaxed); }
+
+        // the share of the correction applied, from 0 (off) to 1 (all of it), which is how a new AGC starts
+        [[nodiscard]] float strength() const noexcept { return strength_.load(std::memory_order_relaxed); }
 
     private:
         AdaptiveAgc(VoiceActivityDetector vad, const Settings& settings) noexcept;
@@ -111,7 +114,8 @@ namespace CAM::DSP {
         // set from other threads, read once per frame. lock-free because process() must not block, and relaxed
         // because nothing else is published through them
         static_assert(std::atomic<float>::is_always_lock_free);
-        std::atomic<float> target_rms_; // 0 while off
+        std::atomic<float> target_rms_;
+        std::atomic<float> strength_{1.0F}; // 0 while off
         std::atomic<float> attack_coefficient_;
         std::atomic<float> release_coefficient_;
         std::atomic<bool> reset_requested_{false};
