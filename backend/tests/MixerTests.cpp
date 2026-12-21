@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -16,8 +17,12 @@ namespace {
     // values well under the knee, so soft clipping leaves them alone and sums can be compared exactly
     constexpr float kStep = Mixer::kSoftClipKnee / 8.0F;
 
+    std::shared_ptr<const std::vector<float>> sound(std::vector<float> samples) {
+        return std::make_shared<const std::vector<float>>(std::move(samples));
+    }
+
     Mixer make_mixer(std::vector<float> samples, float gain = Mixer::kDefaultGain) {
-        auto mixer = Mixer::create({.samples_ = std::move(samples), .gain_ = gain});
+        auto mixer = Mixer::create({.samples_ = sound(std::move(samples)), .gain_ = gain});
         REQUIRE(mixer);
         return std::move(*mixer);
     }
@@ -129,13 +134,28 @@ TEST_CASE("Settings a mixer can't be built with are rejected", "[Mixer]") {
     constexpr float kInf = std::numeric_limits<float>::infinity();
 
     CHECK_FALSE(Mixer::create({}));
-    CHECK_FALSE(Mixer::create({.samples_ = {kStep, kNan}}));
-    CHECK_FALSE(Mixer::create({.samples_ = {kInf}}));
-    CHECK_FALSE(Mixer::create({.samples_ = {kStep}, .gain_ = -1.0F}));
-    CHECK_FALSE(Mixer::create({.samples_ = {kStep}, .gain_ = kNan}));
-    CHECK_FALSE(Mixer::create({.samples_ = {kStep}, .gain_ = kInf}));
+    CHECK_FALSE(Mixer::create({.samples_ = sound({})}));
+    CHECK_FALSE(Mixer::create({.samples_ = sound({kStep, kNan})}));
+    CHECK_FALSE(Mixer::create({.samples_ = sound({kInf})}));
+    CHECK_FALSE(Mixer::create({.samples_ = sound({kStep}), .gain_ = -1.0F}));
+    CHECK_FALSE(Mixer::create({.samples_ = sound({kStep}), .gain_ = kNan}));
+    CHECK_FALSE(Mixer::create({.samples_ = sound({kStep}), .gain_ = kInf}));
 
     const auto mixer = Mixer::create({});
     REQUIRE_FALSE(mixer);
     CHECK_FALSE(mixer.error().empty());
+}
+
+TEST_CASE("Mixers share the sound they're built from instead of copying it", "[Mixer]") {
+    const auto shared = sound({kStep, 2.0F * kStep});
+    auto first = Mixer::create({.samples_ = shared});
+    auto second = Mixer::create({.samples_ = shared});
+    REQUIRE(first);
+    REQUIRE(second);
+    // the test's own pointer plus one in each mixer
+    CHECK(shared.use_count() == 3);
+
+    std::vector<float> frame(2, 0.0F);
+    first->process(frame);
+    CHECK(frame == *shared);
 }

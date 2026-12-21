@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <expected>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -23,11 +24,13 @@ namespace CAM::DSP {
         static constexpr float kSoftClipKnee = 0.7F;
 
         struct Settings {
-            std::vector<float> samples_; // mono at OpusTranscoder::kSampleRate, e.g. from load_mixing_sample()
+            // mono at OpusTranscoder::kSampleRate, e.g. from load_mixing_samples(). shared and never changed, so
+            // building a mixer doesn't copy the sound
+            std::shared_ptr<const std::vector<float>> samples_;
             float gain_ = kDefaultGain;
         };
 
-        // fails if there are no samples, a sample isn't finite, or the gain is negative or not finite
+        // fails if there's no sound (null or empty), a sample isn't finite, or the gain is negative or not finite
         static std::expected<Mixer, std::string> create(Settings settings);
 
         // adds the next frame's worth of the sound, carrying on from where the last frame stopped
@@ -43,9 +46,9 @@ namespace CAM::DSP {
         [[nodiscard]] float gain() const noexcept { return gain_; }
 
     private:
-        Mixer(std::vector<float> samples, float gain) noexcept;
+        Mixer(std::shared_ptr<const std::vector<float>> samples, float gain) noexcept;
 
-        std::vector<float> samples_;
+        std::shared_ptr<const std::vector<float>> samples_;
         float gain_;
         size_t position_ = 0; // the sound's next sample
     };
