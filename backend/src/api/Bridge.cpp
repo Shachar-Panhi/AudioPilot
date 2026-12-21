@@ -123,13 +123,24 @@ namespace CAM::API {
         return nullptr;
     }
 
-    std::expected<void, std::string> Bridge::apply_command(const std::string& session_id,
-                                                           const EffectCommand& command) {
+    std::expected<CommandResult, std::string> Bridge::apply_command(const std::string& session_id,
+                                                                    const EffectCommand& command) {
         auto* pipeline = incoming_pipeline(session_id);
         if (pipeline == nullptr) {
             return std::unexpected("there's no call audio to change");
         }
-        return pipeline->apply_command(command);
+
+        auto applied = pipeline->apply_command(command);
+        return CommandResult{.effects_ = pipeline->effects(),
+                             .refusal_ = applied ? std::nullopt : std::optional(std::move(applied.error()))};
+    }
+
+    std::optional<EffectState> Bridge::effects(const std::string& session_id) {
+        const auto* pipeline = incoming_pipeline(session_id);
+        if (pipeline == nullptr) {
+            return std::nullopt;
+        }
+        return pipeline->effects();
     }
 
     const std::string& Bridge::get_session1() const {
