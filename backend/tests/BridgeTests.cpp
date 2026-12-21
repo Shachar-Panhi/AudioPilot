@@ -96,3 +96,21 @@ TEST_CASE("A user's mixing changes only how they hear their partner", "[Bridge]"
     CHECK(bridge->effects("A").value_or(CAM::API::EffectState{}).mixing_ == "rain");
     CHECK_FALSE(bridge->effects("B").value_or(CAM::API::EffectState{}).mixing_.has_value());
 }
+
+TEST_CASE("A user's reset clears only their own effects", "[Bridge]") {
+    auto samples = std::make_shared<CAM::DSP::MixingSamples>();
+    samples->sounds_.emplace("rain", std::make_shared<const std::vector<float>>(1, 0.1F));
+    const auto bridge = make_bridge(samples);
+    REQUIRE(bridge->apply_command("A", SetAgc{.level_ = 50}).has_value());
+    REQUIRE(bridge->apply_command("A", CAM::API::SetMixing{.object_ = "rain"}).has_value());
+    REQUIRE(bridge->apply_command("B", SetAgc{.level_ = 30}).has_value());
+
+    const auto result = bridge->apply_command("A", ResetEffects{});
+    REQUIRE(result.has_value());
+    const auto applied = result.value_or(CommandResult{});
+    CHECK_FALSE(applied.refusal_.has_value());
+    CHECK(applied.effects_ == CAM::API::EffectState{});
+
+    CHECK(bridge->effects("A") == CAM::API::EffectState{});
+    CHECK(bridge->effects("B").value_or(CAM::API::EffectState{}).agc_ == 30);
+}

@@ -14,7 +14,6 @@ namespace CAM::API {
 
     namespace {
         std::string_view effect_name(const SetPitch& /*command*/) { return "Pitch shift"; }
-        std::string_view effect_name(const ResetEffects& /*command*/) { return "Reset"; }
 
         // null if the sound didn't load, or no sounds were given
         std::shared_ptr<const std::vector<float>> find_sound(const DSP::MixingSamples* samples, std::string_view object) {
@@ -127,6 +126,9 @@ namespace CAM::API {
                     return {};
                 } else if constexpr (std::is_same_v<Command, SetMixing>) {
                     return set_mixing(alternative.object_);
+                } else if constexpr (std::is_same_v<Command, ResetEffects>) {
+                    reset_effects();
+                    return {};
                 } else {
                     // each effect takes over its command once it's in the pipeline
                     return std::unexpected(std::format("{} isn't available yet", effect_name(alternative)));
@@ -153,13 +155,26 @@ namespace CAM::API {
             spdlog::error("[{}] Call: {}", session_id_, mixer.error());
             return std::unexpected(unavailable);
         }
-        {
-            const std::scoped_lock lock(mixer_mutex_);
-            std::swap(mixer_, *mixer);
-        }
-        // *mixer now holds the old one, freed here on the io thread instead of on the RTP thread
-
+        replace_mixer(std::move(*mixer));
         effects_.mixing_ = object;
         return {};
+    }
+
+    void CallPipeline::replace_mixer(std::unique_ptr<DSP::Effect> mixer) {
+        {
+            const std::scoped_lock lock(mixer_mutex_);
+            std::swap(mixer_, mixer);
+        }
+        // mixer now holds the old one, freed here on the io thread instead of on the RTP thread
+    }
+
+    void CallPipeline::reset_effects() {
+        // like at the start of the call. the AGC's gain goes straight back to unity on the next frame
+        set_agc_level(0);
+        // through a reference: the unique_ptr has a reset() of its own
+        DSP::AdaptiveAgc& agc = *agc_;
+        agc.reset();
+        replace_mixer(nullptr);
+        effects_ = EffectState{};
     }
 }
