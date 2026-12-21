@@ -37,7 +37,7 @@ The protocol is defined in `src/types/index.ts`, which must match `backend/src/a
 
 | Direction | Channel | Payload |
 |---|---|---|
-| server → client | WebSocket | `{session_id}` on connect, SDP offer, ICE candidates, `api_response` (`action`: `match` / `disconnect`), `stt_result` |
+| server → client | WebSocket | `{session_id}` on connect, SDP offer, ICE candidates, `api_response` (`action`: `match` / `disconnect`), `stt_result`, `effects_update` |
 | client → server | WebSocket | SDP answer, ICE candidates (both include `session_id`) |
 | client → server | HTTP POST | `/api/call` `{session_id, target_session_id}`, `/api/end_call` `{session_id}`, `/api/ptt` `{session_id, active}` |
 
@@ -51,6 +51,9 @@ When adding a packet type:
 - give it a `type: z.literal('...')` field, like `stt_result`
 - check it before the SDP, ICE and connection checks
 - add the matching struct on the backend
+- use `.nullable()` for a field that can be empty: the backend writes an empty `std::optional` as `null`, never leaves it out
+
+`effects_update` is the user's full effect state (`null` means off), sent at the start of a call and after each of their commands. `useWebRTC` keeps it in `effects` for the UI, and logs its `error`, if any, like other errors.
 
 ## WebRTC details
 
