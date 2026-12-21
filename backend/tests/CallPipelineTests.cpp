@@ -20,6 +20,7 @@
 #include <iterator>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <stop_token>
@@ -336,8 +337,7 @@ TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
 
 TEST_CASE("Commands are refused until their effect is in the pipeline", "[CallPipeline]") {
     using CAM::API::EffectCommand;
-    const auto command = GENERATE(EffectCommand{CAM::API::SetPitch{.semitones_ = -6}},
-                                  EffectCommand{CAM::API::ResetEffects{}});
+    const auto command = GENERATE(EffectCommand{CAM::API::SetPitch{.semitones_ = -6}});
 
     auto pipeline = make_pipeline();
     const auto applied = pipeline->apply_command(command);
@@ -626,15 +626,17 @@ TEST_CASE("A new sound replaces the current one", "[CallPipeline]") {
     CHECK(sounds_like_wind(call.hear_partner(10)));
 }
 
-TEST_CASE("Mixing commands can arrive from another thread while packets are processed", "[CallPipeline]") {
+TEST_CASE("Mixing and reset commands can arrive from another thread while packets are processed", "[CallPipeline]") {
     // run under the TSan preset to check for data races. here it checks every command was taken and the audio is valid
     MixingCall call;
     int refused = 0; // read only after the controller is joined
     float heard = 0.0F;
     {
         const std::jthread controller([&call, &refused](const std::stop_token& stop) {
-            for (bool rain = true; !stop.stop_requested(); rain = !rain) {
-                refused += call.apply(SetMixing{.object_ = rain ? "rain" : "wind"}).has_value() ? 0 : 1;
+            const std::array<CAM::API::EffectCommand, 3> commands = {
+                SetMixing{.object_ = "rain"}, SetMixing{.object_ = "wind"}, CAM::API::ResetEffects{}};
+            for (size_t step = 0; !stop.stop_requested(); step = (step + 1) % commands.size()) {
+                refused += call.apply(commands.at(step)).has_value() ? 0 : 1;
             }
         });
         heard = call.hear_partner(4 * kHalfSoundFrames);
@@ -642,4 +644,64 @@ TEST_CASE("Mixing commands can arrive from another thread while packets are proc
     CHECK(refused == 0);
     CHECK(std::isfinite(heard));
     CHECK(heard > 0.0F);
+}
+
+TEST_CASE("reset turns every effect off", "[CallPipeline]") {
+    auto pipeline = make_pipeline(test_sounds());
+    REQUIRE(pipeline->apply_command(SetAgc{.level_ = CommandParser::kMaxAgc / 2}).has_value());
+    REQUIRE(pipeline->apply_command(SetMixing{.object_ = "rain"}).has_value());
+    REQUIRE(pipeline->effects() != CAM::API::EffectState{});
+
+    REQUIRE(pipeline->apply_command(CAM::API::ResetEffects{}).has_value());
+    // the pitch shift too, which is never on yet
+    CHECK(pipeline->effects() == CAM::API::EffectState{});
+}
+
+TEST_CASE("reset with nothing on changes nothing", "[CallPipeline]") {
+    auto pipeline = make_pipeline(test_sounds());
+    REQUIRE(pipeline->apply_command(CAM::API::ResetEffects{}).has_value());
+    CHECK(pipeline->effects() == CAM::API::EffectState{});
+}
+
+TEST_CASE("After reset the sound stops", "[CallPipeline]") {
+    MixingCall call;
+    REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
+    REQUIRE(sounds_like_loud_rain(call.hear_partner(5)));
+
+    REQUIRE(call.apply(CAM::API::ResetEffects{}).has_value());
+    // only the partner's own audio is left
+    CHECK(call.hear_partner(10) < kPartnerAmplitude);
+}
+
+TEST_CASE("After reset the AGC is back to unity at once, where agc 0 fades there", "[CallPipeline]") {
+    const auto input = quiet_speech();
+    // the speech's loudest moment, where a boost the AGC still applies would show most
+    size_t loudest = 0;
+    for (size_t start = 0; start + kFrameSize <= input.size(); start += kFrameSize) {
+        if (rms(std::span(input).subspan(start, kFrameSize)) > rms(std::span(input).subspan(loudest, kFrameSize))) {
+            loudest = start;
+        }
+    }
+    const auto moment = std::span(input).subspan(loudest, 4 * kFrameSize);
+
+    // what the listener hears of that moment right after the command, once the AGC has settled on a full boost.
+    // the first frame is left out, since the codec blurs it with what came before
+    const auto heard_right_after = [&](std::optional<CAM::API::EffectCommand> command) {
+        TestCall call;
+        if (command) {
+            REQUIRE(call.apply(SetAgc{.level_ = CommandParser::kMaxAgc}).has_value());
+        }
+        heard_settled(call, input);
+        if (command) {
+            REQUIRE(call.apply(*command).has_value());
+        }
+        const auto heard_moment = heard(call, moment);
+        return rms(std::span(heard_moment).subspan(kFrameSize));
+    };
+
+    const float never_on = heard_right_after(std::nullopt);
+    const float after_reset = heard_right_after(CAM::API::ResetEffects{});
+    const float after_agc_0 = heard_right_after(SetAgc{.level_ = 0});
+    CHECK_THAT(after_reset, Catch::Matchers::WithinRel(never_on, 0.15F));
+    CHECK(after_agc_0 > never_on * 1.3F);
 }
