@@ -49,10 +49,10 @@ TEST_CASE("Server packets serialize with the field names the frontend expects", 
 
     SECTION("effects_update with values") {
         const auto json = serialize_json(
-            EffectsUpdatePacket{.agc = 50, .pitch = -6, .mixing = "rain", .error = "Pitch shift isn't available yet"});
+            EffectsUpdatePacket{.agc = 50, .pitch = -6, .mixing = "rain", .error = "The birds sound isn't available"});
         REQUIRE(json);
         CHECK(*json ==
-              R"({"type":"effects_update","agc":50,"pitch":-6,"mixing":"rain","error":"Pitch shift isn't available yet"})");
+              R"({"type":"effects_update","agc":50,"pitch":-6,"mixing":"rain","error":"The birds sound isn't available"})");
     }
 
     SECTION("an ICE candidate without sdpMid writes it as null") {

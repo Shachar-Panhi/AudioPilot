@@ -1,6 +1,6 @@
 # Backend
 
-C++ (standard set by `CMAKE_CXX_STANDARD`), clang/clang++ only. All dependencies come from `FetchContent` in `CMakeLists.txt` (Boost asio/beast/uuid, libdatachannel, spdlog, glaze, opus, whisper.cpp, kissfft, libfvad, dr_wav from dr_libs, libsamplerate). OpenSSL must be installed on the system.
+C++ (standard set by `CMAKE_CXX_STANDARD`), clang/clang++ only. All dependencies come from `FetchContent` in `CMakeLists.txt` (Boost asio/beast/uuid, libdatachannel, spdlog, glaze, opus, whisper.cpp, kissfft, libfvad, dr_wav from dr_libs, libsamplerate, Signalsmith Stretch and the Signalsmith Linear it uses). OpenSSL must be installed on the system.
 
 ## Build and run
 
@@ -13,7 +13,7 @@ cmake --build out/build/clang++-debug
 ```
 
 - Other presets: `clang++-debug-UB-A-L` (ASan/UBSan/LSan), `clang++-debug-T` (TSan), `clang++-debug-M` (MSan), `clang++-cpu` / `clang++-vulkan` / `clang++-cuda` (force a Whisper backend), `clang++-release`.
-- `WHISPER_BACKEND=AUTO` picks Metal, then CUDA, then Vulkan, then CPU. whisper/ggml/opus/kissfft/libfvad/libsamplerate are built optimised even in Debug, so don't remove that block.
+- `WHISPER_BACKEND=AUTO` picks Metal, then CUDA, then Vulkan, then CPU. whisper/ggml/opus/kissfft/libfvad/libsamplerate are built optimised even in Debug, so don't remove that block. Signalsmith Stretch is header-only, so it's compiled in `src/dsp/PitchShift.cpp`, the one file that includes it, and that file gets the same flag.
 - `BUILD_TESTING` is forced off because libsamplerate would otherwise add its own tests to `ctest`. Our tests are controlled by `AUDIOPILOT_BUILD_TESTS`.
 - Whisper models are gitignored and must be put in `backend/models/` by hand. The file names the build expects are in `WHISPER_MODEL_PATH` and `WHISPER_VAD_MODEL_PATH` in `CMakeLists.txt`.
 - **New `.cpp` files must be added by hand** in `CMakeLists.txt`, since there's no glob. Source files go in `add_library(audiopilot_core ...)`, and test files go in `add_executable(backend_tests ...)`. `backend` is only `main.cpp` linked against `audiopilot_core`.
@@ -70,6 +70,12 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - Its `Settings` hold the samples, so it never reads files. They're a `shared_ptr` to a sound loaded by `load_mixing_samples()`, so building a mixer doesn't copy it. `make_effect(EffectType::kMixer)` fails, since there's no default sound.
   - `soft_clip()` leaves samples up to `kSoftClipKnee` alone and bends louder ones toward ±1 with tanh, so normal speech isn't touched. The knee and the default gain are constants in that header.
   - It has no setters, so a new sound, or the same one from the start, means a new `Mixer`, built off the RTP thread.
+- `PitchShift` (`src/dsp/PitchShift.hpp`) is the effect for `pitch <offset>`, built on Signalsmith Stretch. It shifts by whole semitones up to `kMaxSemitones` (`CommandParser::kMaxPitch`) and keeps the speed and the formants, so the voice doesn't turn into a chipmunk.
+  - The shifted voice comes out `latency_samples()` late, which `kBlockMs` sets. Shorter windows turn low voices rough, so check a deep voice shifted down before shortening it. At 0 semitones the audio passes through untouched and on time, and turning the shift on or off crossfades over `kCrossfadeMs`.
+  - Like `AdaptiveAgc`, it's built once and changed while it runs: `set_semitones()` and `reset()` can be called from any thread and are picked up at the next frame, so `create()` returns a `unique_ptr`. The library doesn't allocate on a pitch change, so `process()` applies it itself, without a lock. `reset()` is immediate, with no crossfade.
+  - It's fed even while off, so turning it on carries on from the voice so far.
+  - The library's header stays in `PitchShift.cpp`, behind `PitchShift::Stretcher`, so it isn't compiled into every file that includes the factory.
+  - `CallPipeline` runs it on the partner's voice for `pitch <offset>`, as described below.
 - `src/dsp/AudioConversion.hpp` converts loaded audio toward the call's format. It runs at load time, off the RTP thread.
   - `stereo_to_mono()` averages each left/right pair, so it can't clip, but it can be up to ~3dB quieter than the channels. It fails when the channels cancel out (one roughly the other upside down), judged by `kMaxDownmixLossDb`. Only stereo is supported.
   - `resample()` converts mono samples between sample rates with libsamplerate's best filter, which removes what's too high for the new rate instead of letting it fold back as noise. The same rate in and out returns a copy. The best filter is the slowest, and on long files the wait is noticeable, which matters if a sound is converted when its command arrives rather than in advance.
@@ -87,14 +93,18 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - dr_wav's implementation is compiled once, in the `dr_wav` target that `CMakeLists.txt` generates, so `src/` only includes `dr_wav.h`.
 - Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/dsp/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
 - `CallPipeline` (`src/api/CallPipeline.hpp`) carries one direction of a call: decode, encode, and back into the same RTP packet. `Bridge` owns two, one per direction. Call effects go between the decode and the encode.
-  - Its `AdaptiveAgc` levels the partner's voice for the listener (`agc <level>`). It's built with `make_effect_as`, starts off, and is never replaced, since its level changes while `process()` runs. It runs first, so it levels only the voice, and it also gets PTT's silence, which holds its gain, so it isn't reset after PTT.
+  - Its `PitchShift` shifts the partner's voice for the listener (`pitch <offset>`). Like the AGC, it's built with `make_effect_as`, starts off, and is never replaced, since its shift changes while `process()` runs. It runs first, right after the decode:
+    - The AGC after it levels the shifted voice, which makes up for upward shifts coming out quieter when the AGC is on.
+    - Silence (below) is judged on its output, so the mixer follows the voice as it's heard, `latency_samples()` late. While off it passes the audio through untouched, so nothing changes then.
+    - PTT mutes the voice in the decode, before it, so nothing said during PTT gets into the audio it buffers.
+  - Its `AdaptiveAgc` levels the partner's voice for the listener (`agc <level>`). It's built with `make_effect_as`, starts off, and is never replaced, since its level changes while `process()` runs. It runs before the mixer, so it levels only the voice, and it also gets PTT's silence, which holds its gain, so it isn't reset after PTT.
   - Its mixer plays the listener's `mixing <object>` sound after the AGC, from the sounds it was given at startup. Each command builds a new `Mixer` outside a mutex and swaps it in under it, so `process()` waits at most for a pointer swap, and the old mixer is freed on the io thread. A sound that didn't load is refused as not available.
   - The sound only plays under the partner's audio: a frame quieter than `kSilenceRms` (PTT, or a muted mic) gets no sound, and the sound waits where it was. This is decided before the AGC, because a boost the AGC holds through a pause could lift digital silence over the threshold.
   - One packet in gives one packet out with the same header, so sequence numbers and timestamps are never rewritten. PTT mutes the voice instead of dropping packets to keep it that way.
   - A payload that can't be decoded becomes silence. Invalid RTP is dropped. Never fall back to sending the original packet, because it could leak what was said during PTT.
   - It has its own `OpusTranscoder`, separate from `PTTHandler`'s, because Opus carries state between packets and `PTTHandler` skips late ones.
-  - `apply_command()` is where an effect takes its voice command. A command for an effect that isn't in the pipeline yet is refused as not available yet. It runs on the io thread while `process()` runs on the RTP thread.
-  - `reset` puts every effect back the way it is at the start of a call: the AGC is turned off and reset, so its gain goes straight back to unity and it forgets the speech it heard, and the mixer is removed through the same mutex swap. A new effect in the pipeline must be turned off in `reset_effects()` too.
+  - `apply_command()` is where an effect takes its voice command. It has a branch for every `EffectCommand`, and a new command doesn't compile until it gets one. It runs on the io thread while `process()` runs on the RTP thread.
+  - `reset` puts every effect back the way it is at the start of a call: the AGC is turned off and reset, so its gain goes straight back to unity and it forgets the speech it heard, and the mixer is removed through the same mutex swap. The pitch shift is only turned off, not reset: turning it off already brings the voice back on time within a frame, and dropping what it buffered would only add a click. A new effect in the pipeline must be turned off in `reset_effects()` too.
 - `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.

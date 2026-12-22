@@ -28,6 +28,10 @@ namespace CAM::DSP {
             }
             return std::make_unique<Mixer>(std::move(*mixer));
         }
+
+        EffectResult build(const PitchShift::Settings& settings) {
+            return PitchShift::create(settings);
+        }
     } // namespace
 
     EffectResult make_effect(const EffectSettings& settings) {
@@ -39,6 +43,7 @@ namespace CAM::DSP {
             case EffectType::kAgc: return make_effect(Agc::Settings{});
             case EffectType::kAdaptiveAgc: return make_effect(AdaptiveAgc::Settings{});
             case EffectType::kMixer: return make_effect(Mixer::Settings{});
+            case EffectType::kPitchShift: return make_effect(PitchShift::Settings{});
         }
         return std::unexpected("unknown effect type " + std::to_string(std::to_underlying(type)));
     }

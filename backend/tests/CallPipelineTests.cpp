@@ -32,6 +32,7 @@ using CAM::API::CallPipeline;
 using CAM::API::CommandParser;
 using CAM::API::SetAgc;
 using CAM::API::SetMixing;
+using CAM::API::SetPitch;
 using CAM::API::OpusTranscoder;
 using CAM::API::PeerConnection;
 using CAM::DSP::rms;
@@ -202,7 +203,11 @@ TEST_CASE("The partner hears silence during PTT, and the voice again after it", 
 }
 
 TEST_CASE("Nothing said during PTT reaches the partner after release", "[CallPipeline]") {
+    // the pitch shift holds on to audio, so it's checked on too
+    const int semitones = GENERATE(0, CommandParser::kMaxPitch, -CommandParser::kMaxPitch);
+    CAPTURE(semitones);
     TestCall call;
+    REQUIRE(call.apply(SetPitch{.semitones_ = semitones}).has_value());
     call.send_tone(kSettleFrames);
     // the voice runs right up to the release, the worst case
     call.send_tone(kSettleFrames, true);
@@ -214,7 +219,10 @@ TEST_CASE("Nothing said during PTT reaches the partner after release", "[CallPip
 }
 
 TEST_CASE("A call that starts during PTT doesn't leak any of the voice", "[CallPipeline]") {
+    const int semitones = GENERATE(0, CommandParser::kMaxPitch, -CommandParser::kMaxPitch);
+    CAPTURE(semitones);
     TestCall call;
+    REQUIRE(call.apply(SetPitch{.semitones_ = semitones}).has_value());
     for (size_t i = 0; i < kSettleFrames; ++i) {
         CHECK(rms(call.send_tone(1, true)) < kSilence);
     }
@@ -333,16 +341,6 @@ TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
     auto pipeline = CallPipeline::create("speaker", nullptr);
     REQUIRE(pipeline.has_value());
     CHECK(pipeline.value()->session_id() == "speaker");
-}
-
-TEST_CASE("Commands are refused until their effect is in the pipeline", "[CallPipeline]") {
-    using CAM::API::EffectCommand;
-    const auto command = GENERATE(EffectCommand{CAM::API::SetPitch{.semitones_ = -6}});
-
-    auto pipeline = make_pipeline();
-    const auto applied = pipeline->apply_command(command);
-    REQUIRE_FALSE(applied.has_value());
-    CHECK_THAT(applied.error(), Catch::Matchers::EndsWith("isn't available yet"));
 }
 
 TEST_CASE("A new pipeline has every effect off", "[CallPipeline]") {
@@ -469,6 +467,65 @@ TEST_CASE("The AGC level can change from another thread while packets are proces
 }
 
 namespace {
+    // how strongly a frequency is in the audio: its power at that one frequency
+    float power_at(std::span<const float> samples, float frequency) {
+        float real = 0.0F;
+        float imaginary = 0.0F;
+        for (auto [index, sample] : std::views::enumerate(samples)) {
+            const float phase = 2.0F * std::numbers::pi_v<float> * frequency * static_cast<float>(index) /
+                                static_cast<float>(OpusTranscoder::kSampleRate);
+            real += sample * std::cos(phase);
+            imaginary += sample * std::sin(phase);
+        }
+        return (real * real) + (imaginary * imaginary);
+    }
+
+    // the tone's frequency moved by that many semitones, 12 to an octave
+    float shifted_tone(int semitones) {
+        return kToneFrequency * std::pow(2.0F, static_cast<float>(semitones) / 12.0F);
+    }
+
+    // the tone came through moved by `semitones`, one of the shifts below: far stronger there than at the others
+    bool heard_shifted(std::span<const float> heard, int semitones) {
+        constexpr float kClearlyStronger = 10.0F;
+        float strongest_other = 0.0F;
+        for (const int other : {-CommandParser::kMaxPitch, 0, CommandParser::kMaxPitch}) {
+            if (other != semitones) {
+                strongest_other = std::max(strongest_other, power_at(heard, shifted_tone(other)));
+            }
+        }
+        return power_at(heard, shifted_tone(semitones)) > strongest_other * kClearlyStronger;
+    }
+}
+
+TEST_CASE("pitch N turns the pitch shift on at that shift, and pitch 0 turns it off", "[CallPipeline]") {
+    auto pipeline = make_pipeline();
+    for (int semitones = -CommandParser::kMaxPitch; semitones <= CommandParser::kMaxPitch; ++semitones) {
+        CAPTURE(semitones);
+        REQUIRE(pipeline->apply_command(SetPitch{.semitones_ = semitones}).has_value());
+        if (semitones == 0) {
+            CHECK_FALSE(pipeline->effects().pitch_.has_value());
+        } else {
+            CHECK(pipeline->effects().pitch_ == semitones);
+        }
+    }
+}
+
+TEST_CASE("The partner's voice is heard at the pitch asked for, and at its own again after pitch 0", "[CallPipeline]") {
+    TestCall call;
+    CHECK(heard_shifted(call.send_tone(kSettleFrames), 0));
+
+    REQUIRE(call.apply(SetPitch{.semitones_ = CommandParser::kMaxPitch}).has_value());
+    CHECK(heard_shifted(call.send_tone(kSettleFrames), CommandParser::kMaxPitch));
+
+    REQUIRE(call.apply(SetPitch{.semitones_ = -CommandParser::kMaxPitch}).has_value());
+    CHECK(heard_shifted(call.send_tone(kSettleFrames), -CommandParser::kMaxPitch));
+
+    REQUIRE(call.apply(SetPitch{.semitones_ = 0}).has_value());
+    CHECK(heard_shifted(call.send_tone(kSettleFrames), 0));
+}
+
+namespace {
     // the test sounds: "rain" is loud for its first half and quiet for its second, so what the listener hears shows
     // where in the sound it's playing. "wind" is in between, so switching to it is heard
     constexpr size_t kHalfSoundFrames = 25;
@@ -578,7 +635,11 @@ TEST_CASE("The sound plays behind the partner's audio, however quiet", "[CallPip
 }
 
 TEST_CASE("With a sound on, the listener hears nothing while the partner is silent", "[CallPipeline]") {
+    // the pitch shift delays the partner's audio, and the sound follows it
+    const int semitones = GENERATE(0, -CommandParser::kMaxPitch);
+    CAPTURE(semitones);
     MixingCall call;
+    REQUIRE(call.apply(SetPitch{.semitones_ = semitones}).has_value());
     REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
     REQUIRE(sounds_like_loud_rain(call.hear_partner(10)));
 
@@ -626,15 +687,16 @@ TEST_CASE("A new sound replaces the current one", "[CallPipeline]") {
     CHECK(sounds_like_wind(call.hear_partner(10)));
 }
 
-TEST_CASE("Mixing and reset commands can arrive from another thread while packets are processed", "[CallPipeline]") {
+TEST_CASE("Mixing, pitch and reset commands can arrive from another thread while packets are processed", "[CallPipeline]") {
     // run under the TSan preset to check for data races. here it checks every command was taken and the audio is valid
     MixingCall call;
     int refused = 0; // read only after the controller is joined
     float heard = 0.0F;
     {
         const std::jthread controller([&call, &refused](const std::stop_token& stop) {
-            const std::array<CAM::API::EffectCommand, 3> commands = {
-                SetMixing{.object_ = "rain"}, SetMixing{.object_ = "wind"}, CAM::API::ResetEffects{}};
+            const std::array<CAM::API::EffectCommand, 5> commands = {
+                SetMixing{.object_ = "rain"}, SetPitch{.semitones_ = CommandParser::kMaxPitch}, SetMixing{.object_ = "wind"},
+                SetPitch{.semitones_ = -CommandParser::kMaxPitch}, CAM::API::ResetEffects{}};
             for (size_t step = 0; !stop.stop_requested(); step = (step + 1) % commands.size()) {
                 refused += call.apply(commands.at(step)).has_value() ? 0 : 1;
             }
@@ -650,10 +712,12 @@ TEST_CASE("reset turns every effect off", "[CallPipeline]") {
     auto pipeline = make_pipeline(test_sounds());
     REQUIRE(pipeline->apply_command(SetAgc{.level_ = CommandParser::kMaxAgc / 2}).has_value());
     REQUIRE(pipeline->apply_command(SetMixing{.object_ = "rain"}).has_value());
-    REQUIRE(pipeline->effects() != CAM::API::EffectState{});
+    REQUIRE(pipeline->apply_command(SetPitch{.semitones_ = -CommandParser::kMaxPitch}).has_value());
+    REQUIRE(pipeline->effects().agc_.has_value());
+    REQUIRE(pipeline->effects().mixing_.has_value());
+    REQUIRE(pipeline->effects().pitch_.has_value());
 
     REQUIRE(pipeline->apply_command(CAM::API::ResetEffects{}).has_value());
-    // the pitch shift too, which is never on yet
     CHECK(pipeline->effects() == CAM::API::EffectState{});
 }
 
@@ -671,6 +735,15 @@ TEST_CASE("After reset the sound stops", "[CallPipeline]") {
     REQUIRE(call.apply(CAM::API::ResetEffects{}).has_value());
     // only the partner's own audio is left
     CHECK(call.hear_partner(10) < kPartnerAmplitude);
+}
+
+TEST_CASE("After reset the partner's voice is at its own pitch again", "[CallPipeline]") {
+    TestCall call;
+    REQUIRE(call.apply(SetPitch{.semitones_ = CommandParser::kMaxPitch}).has_value());
+    REQUIRE(heard_shifted(call.send_tone(kSettleFrames), CommandParser::kMaxPitch));
+
+    REQUIRE(call.apply(CAM::API::ResetEffects{}).has_value());
+    CHECK(heard_shifted(call.send_tone(kSettleFrames), 0));
 }
 
 TEST_CASE("After reset the AGC is back to unity at once, where agc 0 fades there", "[CallPipeline]") {

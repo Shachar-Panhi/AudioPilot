@@ -151,7 +151,27 @@ FetchContent_Declare(
     GIT_SHALLOW    TRUE
 )
 
-FetchContent_MakeAvailable(boost libdatachannel spdlog glaze opus whisper kissfft libfvad dr_libs libsamplerate)
+# Stretch fetches Linear (its FFTs) itself unless the target already exists, so it's declared here to keep both pins in
+# this file. 0.6.6 is newer than the one Stretch 1.4.0 pins, for its bugfixes
+FetchContent_Declare(
+    signalsmith-linear
+    GIT_REPOSITORY https://github.com/Signalsmith-Audio/linear.git
+    GIT_TAG        0.6.6
+    GIT_SHALLOW    TRUE
+    SYSTEM
+)
+
+FetchContent_Declare(
+    signalsmith-stretch
+    GIT_REPOSITORY https://github.com/Signalsmith-Audio/signalsmith-stretch.git
+    GIT_TAG        1.4.0
+    GIT_SHALLOW    TRUE
+    SYSTEM
+)
+
+# signalsmith-linear before signalsmith-stretch, so Stretch finds it instead of fetching its own
+FetchContent_MakeAvailable(boost libdatachannel spdlog glaze opus whisper kissfft libfvad dr_libs libsamplerate
+    signalsmith-linear signalsmith-stretch)
 
 # dr_wav is a single header. its implementation is compiled once here, outside src/, so our lint and warnings skip it
 set(DR_WAV_IMPLEMENTATION_FILE "${CMAKE_CURRENT_BINARY_DIR}/dr_wav.c")
@@ -166,6 +186,8 @@ foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan gg
         target_compile_options(${optimised_target} PRIVATE $<$<CONFIG:Debug>:-O2>)
     endif()
 endforeach()
+# Stretch is header-only, so it's compiled in the one file that includes it instead of a target of its own
+set_source_files_properties("src/dsp/PitchShift.cpp" PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
 
 find_package(OpenSSL REQUIRED)
 
@@ -178,7 +200,7 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/NoiseSuppressor.cpp"
 "src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp" "src/api/CommandRouter.cpp"
 "src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
-"src/dsp/MixingSampleLoader.cpp" "src/dsp/Mixer.cpp" "src/dsp/AudioConversion.cpp"
+"src/dsp/MixingSampleLoader.cpp" "src/dsp/Mixer.cpp" "src/dsp/AudioConversion.cpp" "src/dsp/PitchShift.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
 # whisper.cpp's GBNF parser is in its examples, not the library
@@ -199,6 +221,7 @@ target_link_libraries(audiopilot_core PUBLIC
     fvad
     dr_wav
     SampleRate::samplerate
+    signalsmith-stretch
 )
 
 set(COMMAND_GRAMMAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/grammars")
@@ -245,6 +268,7 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/MixingSampleLoaderTests.cpp"
         "tests/MixerTests.cpp"
         "tests/AudioConversionTests.cpp"
+        "tests/PitchShiftTests.cpp"
     )
     target_link_libraries(backend_tests PRIVATE audiopilot_core Catch2::Catch2WithMain)
     target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"

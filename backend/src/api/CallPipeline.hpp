@@ -5,6 +5,7 @@
 #include "dsp/AdaptiveAgc.hpp"
 #include "dsp/Effect.hpp"
 #include "dsp/MixingSampleLoader.hpp"
+#include "dsp/PitchShift.hpp"
 #include <rtc/rtc.hpp>
 
 #include <array>
@@ -66,10 +67,11 @@ namespace CAM::API {
     private:
         using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
 
-        CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::AdaptiveAgc> agc,
-                     std::shared_ptr<const DSP::MixingSamples> mixing_samples) noexcept;
+        CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::PitchShift> pitch,
+                     std::unique_ptr<DSP::AdaptiveAgc> agc, std::shared_ptr<const DSP::MixingSamples> mixing_samples) noexcept;
 
         Frame decode_voice(std::span<const uint8_t> payload, bool mute_voice);
+        void set_pitch(int semitones);
         void set_agc_level(int level);
         std::expected<void, std::string> set_mixing(std::string_view object);
         void replace_mixer(std::unique_ptr<DSP::Effect> mixer);
@@ -78,6 +80,7 @@ namespace CAM::API {
         std::string session_id_;
         OpusTranscoder transcoder_; // its own, since Opus carries state from one packet to the next
         bool was_muted_ = false;
+        std::unique_ptr<DSP::PitchShift> pitch_; // never replaced, like the AGC, since its shift can be set while process() runs
         std::unique_ptr<DSP::AdaptiveAgc> agc_; // never replaced, since its level can be set while process() runs
         std::shared_ptr<const DSP::MixingSamples> mixing_samples_;
 

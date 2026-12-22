@@ -12,6 +12,7 @@
 #include "dsp/Agc.hpp"
 #include "dsp/Effect.hpp"
 #include "dsp/Mixer.hpp"
+#include "dsp/PitchShift.hpp"
 
 namespace CAM::DSP {
 
@@ -20,10 +21,11 @@ namespace CAM::DSP {
         kAgc,
         kAdaptiveAgc,
         kMixer,
+        kPitchShift,
     };
 
     // one Settings struct per effect. which one it holds picks the effect
-    using EffectSettings = std::variant<Agc::Settings, AdaptiveAgc::Settings, Mixer::Settings>;
+    using EffectSettings = std::variant<Agc::Settings, AdaptiveAgc::Settings, Mixer::Settings, PitchShift::Settings>;
 
     // the one place effects are built, so their owners don't depend on how each one is constructed.
     // it allocates, so call it off the RTP thread. fails if the effect can't be built with these settings
