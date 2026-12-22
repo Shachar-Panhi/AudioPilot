@@ -22,11 +22,7 @@ namespace CAM::DSP {
         }
 
         EffectResult build(const Mixer::Settings& settings) {
-            auto mixer = Mixer::create(settings);
-            if (!mixer) {
-                return std::unexpected(std::move(mixer.error()));
-            }
-            return std::make_unique<Mixer>(std::move(*mixer));
+            return Mixer::create(settings);
         }
 
         EffectResult build(const PitchShift::Settings& settings) {
