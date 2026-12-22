@@ -268,6 +268,7 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/MixingSampleLoaderTests.cpp"
         "tests/MixerTests.cpp"
         "tests/AudioConversionTests.cpp"
+        "tests/PitchShiftTests.cpp"
     )
     target_link_libraries(backend_tests PRIVATE audiopilot_core Catch2::Catch2WithMain)
     target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"
