@@ -52,7 +52,7 @@ TEST_CASE("A command returns the speaker's pipeline's answer and their effects",
     REQUIRE_FALSE(expected.has_value());
     // a refusal is the pipeline's answer for the speaker, not a failure to reach it
     CHECK(result.value_or(CommandResult{}).refusal_ == expected.error());
-    CHECK(result.value_or(CommandResult{}).effects_ == bridge->incoming_pipeline("A")->effects());
+    CHECK(result.value_or(CommandResult{}).effects_ == bridge->incoming_pipeline("A")->effect_state());
 }
 
 TEST_CASE("A user's effects are the ones in their incoming pipeline", "[Bridge]") {
@@ -62,7 +62,7 @@ TEST_CASE("A user's effects are the ones in their incoming pipeline", "[Bridge]"
         CAPTURE(session);
         const auto effects = bridge->effects(session);
         REQUIRE(effects.has_value());
-        CHECK(effects == bridge->incoming_pipeline(session)->effects());
+        CHECK(effects == bridge->incoming_pipeline(session)->effect_state());
     }
 }
 
