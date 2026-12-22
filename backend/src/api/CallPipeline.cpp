@@ -13,8 +13,6 @@
 namespace CAM::API {
 
     namespace {
-        std::string_view effect_name(const SetPitch& /*command*/) { return "Pitch shift"; }
-
         // null if the sound didn't load, or no sounds were given
         std::shared_ptr<const std::vector<float>> find_sound(const DSP::MixingSamples* samples, std::string_view object) {
             if (samples == nullptr) {
@@ -25,16 +23,22 @@ namespace CAM::API {
         }
     }
 
-    CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::AdaptiveAgc> agc,
+    CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::PitchShift> pitch,
+                               std::unique_ptr<DSP::AdaptiveAgc> agc,
                                std::shared_ptr<const DSP::MixingSamples> mixing_samples) noexcept
-        : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)), agc_(std::move(agc)),
-          mixing_samples_(std::move(mixing_samples)) {}
+        : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)), pitch_(std::move(pitch)),
+          agc_(std::move(agc)), mixing_samples_(std::move(mixing_samples)) {}
 
     std::expected<std::unique_ptr<CallPipeline>, std::string>
     CallPipeline::create(std::string session_id, std::shared_ptr<const DSP::MixingSamples> mixing_samples) {
         auto transcoder = OpusTranscoder::create();
         if (!transcoder) {
             return std::unexpected("CallPipeline: failed to create OpusTranscoder - " + transcoder.error());
+        }
+        // at 0 semitones, so it starts off
+        auto pitch = DSP::make_effect_as<DSP::PitchShift>(DSP::PitchShift::Settings{});
+        if (!pitch) {
+            return std::unexpected("CallPipeline: failed to create the pitch shift - " + pitch.error());
         }
         auto agc = DSP::make_effect_as<DSP::AdaptiveAgc>(DSP::AdaptiveAgc::Settings{});
         if (!agc) {
@@ -44,7 +48,8 @@ namespace CAM::API {
         (*agc)->set_level(0);
 
         return std::unique_ptr<CallPipeline>(new CallPipeline(std::move(session_id), std::move(*transcoder),
-                                                              std::move(*agc), std::move(mixing_samples)));
+                                                              std::move(*pitch), std::move(*agc),
+                                                              std::move(mixing_samples)));
     }
 
     std::optional<rtc::binary> CallPipeline::process(const rtc::binary& packet, bool mute_voice) {
@@ -71,10 +76,14 @@ namespace CAM::API {
         Frame frame = decode_voice(rtp.payload(), mute_voice || was_muted_);
         was_muted_ = mute_voice;
 
+        // first, so the AGC levels the shifted voice, and silence is judged on the voice as it's heard, which the shift
+        // delays. it comes after the mute, so nothing said during PTT gets into what it buffers
+        pitch_->process(frame);
+
         // decided before the AGC, whose boost held through a pause could lift silence over the threshold
         const bool silent = DSP::rms(frame) < kSilenceRms;
 
-        // first, so it levels only the partner's voice. it holds its gain through PTT's silence
+        // before the mixer, so it levels only the partner's voice. it holds its gain through PTT's silence
         agc_->process(frame);
 
         // the sound plays only under the partner's audio, so silence stays silent and the sound waits where it was
@@ -130,11 +139,19 @@ namespace CAM::API {
                     reset_effects();
                     return {};
                 } else {
-                    // each effect takes over its command once it's in the pipeline
-                    return std::unexpected(std::format("{} isn't available yet", effect_name(alternative)));
+                    static_assert(std::is_same_v<Command, SetPitch>, "every command needs a branch here");
+                    set_pitch(alternative.semitones_);
+                    return {};
                 }
             },
             command);
+    }
+
+    void CallPipeline::set_pitch(int semitones) {
+        pitch_->set_semitones(semitones);
+        // what it took, since it keeps the shift within its range
+        const int applied = pitch_->semitones();
+        effects_.pitch_ = applied != 0 ? std::optional(applied) : std::nullopt;
     }
 
     void CallPipeline::set_agc_level(int level) {
@@ -169,7 +186,10 @@ namespace CAM::API {
     }
 
     void CallPipeline::reset_effects() {
-        // like at the start of the call. the AGC's gain goes straight back to unity on the next frame
+        // like at the start of the call. turning the pitch shift off already brings the voice back on time within a
+        // frame, so it isn't reset as well: dropping what it buffered would only add a click
+        set_pitch(0);
+        // the AGC's gain goes straight back to unity on the next frame
         set_agc_level(0);
         // through a reference: the unique_ptr has a reset() of its own
         DSP::AdaptiveAgc& agc = *agc_;
