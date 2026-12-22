@@ -4,6 +4,7 @@
 #include "OpusTranscoder.hpp"
 #include "dsp/AdaptiveAgc.hpp"
 #include "dsp/Effect.hpp"
+#include "dsp/Mixer.hpp"
 #include "dsp/MixingSampleLoader.hpp"
 #include "dsp/PitchShift.hpp"
 #include <rtc/rtc.hpp>
@@ -12,11 +13,11 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace CAM::API {
 
@@ -59,7 +60,7 @@ namespace CAM::API {
         std::expected<void, std::string> apply_command(const EffectCommand& command);
 
         // the effects of whoever hears this pipeline. on the io thread, like apply_command()
-        [[nodiscard]] const EffectState& effects() const noexcept { return effects_; }
+        [[nodiscard]] const EffectState& effect_state() const noexcept { return effect_state_; }
 
         // whose voice this carries
         [[nodiscard]] const std::string& session_id() const noexcept { return session_id_; }
@@ -68,25 +69,27 @@ namespace CAM::API {
         using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
 
         CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::PitchShift> pitch,
-                     std::unique_ptr<DSP::AdaptiveAgc> agc, std::shared_ptr<const DSP::MixingSamples> mixing_samples) noexcept;
+                     std::unique_ptr<DSP::AdaptiveAgc> agc, std::unique_ptr<DSP::Mixer> mixer);
 
         Frame decode_voice(std::span<const uint8_t> payload, bool mute_voice);
         void set_pitch(int semitones);
         void set_agc_level(int level);
         std::expected<void, std::string> set_mixing(std::string_view object);
-        void replace_mixer(std::unique_ptr<DSP::Effect> mixer);
         void reset_effects();
 
         std::string session_id_;
         OpusTranscoder transcoder_; // its own, since Opus carries state from one packet to the next
         bool was_muted_ = false;
-        std::unique_ptr<DSP::PitchShift> pitch_; // never replaced, like the AGC, since its shift can be set while process() runs
-        std::unique_ptr<DSP::AdaptiveAgc> agc_; // never replaced, since its level can be set while process() runs
-        std::shared_ptr<const DSP::MixingSamples> mixing_samples_;
 
-        // swapped by commands while process() uses it, so both hold the lock, only briefly
-        std::mutex mixer_mutex_;
-        std::unique_ptr<DSP::Effect> mixer_; // null while nothing is mixed in
-        EffectState effects_; // changed by apply_command() as effects join the pipeline
+        // owned as themselves, since the commands change them through their own setters while process() runs.
+        // built once and never replaced
+        std::unique_ptr<DSP::PitchShift> pitch_;
+        std::unique_ptr<DSP::AdaptiveAgc> agc_;
+        std::unique_ptr<DSP::Mixer> mixer_;
+        // the same effects, in the order process() runs them. never changed, so process() runs them without a lock.
+        // declared after them, since it's made from them
+        std::vector<DSP::Effect*> effects_;
+
+        EffectState effect_state_; // changed by apply_command() as effects are turned on and off
     };
 }
