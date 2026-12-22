@@ -12,22 +12,14 @@
 
 namespace CAM::API {
 
-    namespace {
-        // null if the sound didn't load, or no sounds were given
-        std::shared_ptr<const std::vector<float>> find_sound(const DSP::MixingSamples* samples, std::string_view object) {
-            if (samples == nullptr) {
-                return nullptr;
-            }
-            const auto found = samples->sounds_.find(object);
-            return found == samples->sounds_.end() ? nullptr : found->second;
-        }
-    }
-
     CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::PitchShift> pitch,
-                               std::unique_ptr<DSP::AdaptiveAgc> agc,
-                               std::shared_ptr<const DSP::MixingSamples> mixing_samples) noexcept
+                               std::unique_ptr<DSP::AdaptiveAgc> agc, std::unique_ptr<DSP::Mixer> mixer)
         : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)), pitch_(std::move(pitch)),
-          agc_(std::move(agc)), mixing_samples_(std::move(mixing_samples)) {}
+          agc_(std::move(agc)), mixer_(std::move(mixer)),
+          // the pitch shift first, so the AGC levels the voice as it's heard, which makes up for upward shifts coming
+          // out quieter. the AGC before the mixer, so it levels only the partner's voice. the mixer last, so its sound
+          // is neither shifted nor levelled, and its soft clip is the last step
+          effects_{pitch_.get(), agc_.get(), mixer_.get()} {}
 
     std::expected<std::unique_ptr<CallPipeline>, std::string>
     CallPipeline::create(std::string session_id, std::shared_ptr<const DSP::MixingSamples> mixing_samples) {
@@ -46,10 +38,14 @@ namespace CAM::API {
         }
         // every effect starts off
         (*agc)->set_level(0);
+        // plays nothing until a sound is picked
+        auto mixer = DSP::make_effect_as<DSP::Mixer>(DSP::Mixer::Settings{.sounds_ = std::move(mixing_samples)});
+        if (!mixer) {
+            return std::unexpected("CallPipeline: failed to create the mixer - " + mixer.error());
+        }
 
         return std::unique_ptr<CallPipeline>(new CallPipeline(std::move(session_id), std::move(*transcoder),
-                                                              std::move(*pitch), std::move(*agc),
-                                                              std::move(mixing_samples)));
+                                                              std::move(*pitch), std::move(*agc), std::move(*mixer)));
     }
 
     std::optional<rtc::binary> CallPipeline::process(const rtc::binary& packet, bool mute_voice) {
@@ -72,26 +68,18 @@ namespace CAM::API {
             return std::nullopt;
         }
 
-        // the first packet after PTT still holds the last few ms said during it (Opus lookahead)
+        // the first packet after PTT still holds the last few ms said during it (Opus lookahead). muted here, before
+        // the effects, so nothing said during PTT gets into the audio they buffer
         Frame frame = decode_voice(rtp.payload(), mute_voice || was_muted_);
         was_muted_ = mute_voice;
 
-        // first, so the AGC levels the shifted voice, and silence is judged on the voice as it's heard, which the shift
-        // delays. it comes after the mute, so nothing said during PTT gets into what it buffers
-        pitch_->process(frame);
+        // the sound plays only under the partner's audio, so silence stays silent and the sound waits where it was.
+        // judged before the effects, since silence comes from the partner (PTT, or a muted mic), and the AGC's boost
+        // held through a pause could lift it over the threshold
+        mixer_->set_paused(DSP::rms(frame) < kSilenceRms);
 
-        // decided before the AGC, whose boost held through a pause could lift silence over the threshold
-        const bool silent = DSP::rms(frame) < kSilenceRms;
-
-        // before the mixer, so it levels only the partner's voice. it holds its gain through PTT's silence
-        agc_->process(frame);
-
-        // the sound plays only under the partner's audio, so silence stays silent and the sound waits where it was
-        if (!silent) {
-            const std::scoped_lock lock(mixer_mutex_);
-            if (mixer_) {
-                mixer_->process(frame);
-            }
+        for (DSP::Effect* effect : effects_) {
+            effect->process(frame);
         }
 
         const auto encoded = transcoder_.encode(frame);
@@ -151,38 +139,24 @@ namespace CAM::API {
         pitch_->set_semitones(semitones);
         // what it took, since it keeps the shift within its range
         const int applied = pitch_->semitones();
-        effects_.pitch_ = applied != 0 ? std::optional(applied) : std::nullopt;
+        effect_state_.pitch_ = applied != 0 ? std::optional(applied) : std::nullopt;
     }
 
     void CallPipeline::set_agc_level(int level) {
         agc_->set_level(level);
-        effects_.agc_ = level > 0 ? std::optional(level) : std::nullopt;
+        effect_state_.agc_ = level > 0 ? std::optional(level) : std::nullopt;
     }
 
     std::expected<void, std::string> CallPipeline::set_mixing(std::string_view object) {
-        const auto unavailable = std::format("The {} sound isn't available", object);
-        auto sound = find_sound(mixing_samples_.get(), object);
-        if (!sound) {
-            return std::unexpected(unavailable);
+        // starts the sound over, even if it's the one playing
+        const auto played = mixer_->set_sound(object);
+        if (!played) {
+            // the log gets the mixer's reason, and the listener a plain one
+            spdlog::warn("[{}] Call: {}", session_id_, played.error());
+            return std::unexpected(std::format("The {} sound isn't available", object));
         }
-
-        // a new mixer each time, so the same sound starts over. built here, outside the lock
-        auto mixer = DSP::make_effect(DSP::Mixer::Settings{.samples_ = std::move(sound)});
-        if (!mixer) {
-            spdlog::error("[{}] Call: {}", session_id_, mixer.error());
-            return std::unexpected(unavailable);
-        }
-        replace_mixer(std::move(*mixer));
-        effects_.mixing_ = object;
+        effect_state_.mixing_ = object;
         return {};
-    }
-
-    void CallPipeline::replace_mixer(std::unique_ptr<DSP::Effect> mixer) {
-        {
-            const std::scoped_lock lock(mixer_mutex_);
-            std::swap(mixer_, mixer);
-        }
-        // mixer now holds the old one, freed here on the io thread instead of on the RTP thread
     }
 
     void CallPipeline::reset_effects() {
@@ -194,7 +168,7 @@ namespace CAM::API {
         // through a reference: the unique_ptr has a reset() of its own
         DSP::AdaptiveAgc& agc = *agc_;
         agc.reset();
-        replace_mixer(nullptr);
-        effects_ = EffectState{};
+        mixer_->stop();
+        effect_state_ = EffectState{};
     }
 }

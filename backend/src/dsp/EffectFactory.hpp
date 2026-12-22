@@ -31,8 +31,8 @@ namespace CAM::DSP {
     // it allocates, so call it off the RTP thread. fails if the effect can't be built with these settings
     [[nodiscard]] std::expected<std::unique_ptr<Effect>, std::string> make_effect(const EffectSettings& settings);
 
-    // the effect with its default settings. fails on a value outside EffectType, and for kMixer, which has no
-    // default sound
+    // the effect with its default settings. fails on a value outside EffectType. kMixer has no sounds, so it plays
+    // nothing
     [[nodiscard]] std::expected<std::unique_ptr<Effect>, std::string> make_effect(EffectType type);
 
     // make_effect for an owner that needs the effect's own controls, like AdaptiveAgc::set_level(): built the same

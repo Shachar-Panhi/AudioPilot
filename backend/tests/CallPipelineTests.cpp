@@ -344,28 +344,31 @@ TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
 }
 
 TEST_CASE("A new pipeline has every effect off", "[CallPipeline]") {
-    CHECK(make_pipeline()->effects() == CAM::API::EffectState{});
+    CHECK(make_pipeline()->effect_state() == CAM::API::EffectState{});
 }
 
 TEST_CASE("A refused command leaves the effects as they were", "[CallPipeline]") {
     auto pipeline = make_pipeline();
-    const auto before = pipeline->effects();
+    const auto before = pipeline->effect_state();
     REQUIRE_FALSE(pipeline->apply_command(CAM::API::SetMixing{.object_ = "rain"}).has_value());
-    CHECK(pipeline->effects() == before);
+    CHECK(pipeline->effect_state() == before);
 }
 
 namespace {
-    // speech_clean.wav in whole frames, quiet enough that the AGC has plenty to raise
-    std::vector<float> quiet_speech() {
+    // speech_clean.wav in whole frames, scaled to that peak
+    std::vector<float> speech(float peak) {
         auto clip = CAM::Tests::load_wav(CAM::Tests::test_data_path("speech_clean.wav"));
         if (!clip) {
             FAIL(clip.error());
         }
         clip->resize(clip->size() - (clip->size() % kFrameSize));
-        const float factor = 0.05F / CAM::DSP::peak(*clip);
+        const float factor = peak / CAM::DSP::peak(*clip);
         std::ranges::transform(*clip, clip->begin(), [factor](float sample) { return sample * factor; });
         return std::move(*clip);
     }
+
+    // quiet enough that the AGC has plenty to raise
+    std::vector<float> quiet_speech() { return speech(0.05F); }
 
     // what the listener hears of the partner saying `input`
     std::vector<float> heard(TestCall& call, std::span<const float> input, bool mute_voice = false) {
@@ -389,10 +392,10 @@ TEST_CASE("agc N turns the AGC on at that level, and agc 0 turns it off", "[Call
     for (int level = 1; level <= CommandParser::kMaxAgc; ++level) {
         CAPTURE(level);
         REQUIRE(pipeline->apply_command(SetAgc{.level_ = level}).has_value());
-        CHECK(pipeline->effects().agc_ == level);
+        CHECK(pipeline->effect_state().agc_ == level);
     }
     REQUIRE(pipeline->apply_command(SetAgc{.level_ = 0}).has_value());
-    CHECK_FALSE(pipeline->effects().agc_.has_value());
+    CHECK_FALSE(pipeline->effect_state().agc_.has_value());
 }
 
 TEST_CASE("With the AGC off quiet speech stays quiet, and each higher agc level raises it more", "[CallPipeline]") {
@@ -504,9 +507,9 @@ TEST_CASE("pitch N turns the pitch shift on at that shift, and pitch 0 turns it 
         CAPTURE(semitones);
         REQUIRE(pipeline->apply_command(SetPitch{.semitones_ = semitones}).has_value());
         if (semitones == 0) {
-            CHECK_FALSE(pipeline->effects().pitch_.has_value());
+            CHECK_FALSE(pipeline->effect_state().pitch_.has_value());
         } else {
-            CHECK(pipeline->effects().pitch_ == semitones);
+            CHECK(pipeline->effect_state().pitch_ == semitones);
         }
     }
 }
@@ -525,6 +528,24 @@ TEST_CASE("The partner's voice is heard at the pitch asked for, and at its own a
     CHECK(heard_shifted(call.send_tone(kSettleFrames), 0));
 }
 
+TEST_CASE("The AGC levels the shifted voice, so it isn't heard quieter than the unshifted one", "[CallPipeline]") {
+    // loud enough that the AGC can raise even the shifted voice without reaching Agc::kMaxGain
+    const auto input = speech(0.2F);
+    const auto heard_with = [&input](std::initializer_list<CAM::API::EffectCommand> commands) {
+        TestCall call;
+        for (const auto& command : commands) {
+            REQUIRE(call.apply(command).has_value());
+        }
+        return rms(heard_settled(call, input));
+    };
+    const SetAgc levelled{.level_ = CommandParser::kMaxAgc};
+    const SetPitch shifted{.semitones_ = CommandParser::kMaxPitch};
+
+    // an upward shift on its own comes out quieter, which the AGC after it makes up for
+    REQUIRE(heard_with({shifted}) < heard_with({}) * 0.8F);
+    CHECK(heard_with({shifted, levelled}) > heard_with({levelled}) * 0.85F);
+}
+
 namespace {
     // the test sounds: "rain" is loud for its first half and quiet for its second, so what the listener hears shows
     // where in the sound it's playing. "wind" is in between, so switching to it is heard
@@ -532,6 +553,7 @@ namespace {
     constexpr float kLoudRain = 0.2F;
     constexpr float kQuietRain = 0.02F;
     constexpr float kWind = 0.08F;
+    constexpr float kSoundFrequency = 300.0F;
 
     // the partner's quiet, steady audio, like a voice or background noise: far above CallPipeline::kSilenceRms,
     // and far below the sounds
@@ -547,7 +569,7 @@ namespace {
         std::vector<float> sound;
         for (const float amplitude : amplitudes) {
             for (size_t i = 0; i < kHalfSoundFrames * kFrameSize; ++i) {
-                sound.push_back(amplitude * sine(sound.size(), 300.0F));
+                sound.push_back(amplitude * sine(sound.size(), kSoundFrequency));
             }
         }
         return std::make_shared<const std::vector<float>>(std::move(sound));
@@ -570,9 +592,9 @@ namespace {
     public:
         std::expected<void, std::string> apply(const CAM::API::EffectCommand& command) { return call_.apply(command); }
 
-        // the RMS the listener hears over `frames` frames of the partner's audio, leaving out the first two, which the
+        // what the listener hears over `frames` frames of the partner's audio, leaving out the first two, which the
         // codec blurs with what came before
-        float hear_partner(size_t frames, bool mute_voice = false) {
+        std::vector<float> heard_partner(size_t frames, bool mute_voice = false) {
             return hear(frames, mute_voice, [this] {
                 Frame frame{};
                 for (float& sample : frame) {
@@ -582,14 +604,17 @@ namespace {
             });
         }
 
+        // the RMS of that
+        float hear_partner(size_t frames, bool mute_voice = false) { return rms(heard_partner(frames, mute_voice)); }
+
         // the same, while the partner's mic sends silence (unlike PTT, nothing in the call knows)
         float hear_silence(size_t frames) {
-            return hear(frames, false, [] { return Frame{}; });
+            return rms(hear(frames, false, [] { return Frame{}; }));
         }
 
     private:
         template <typename NextFrame>
-        float hear(size_t frames, bool mute_voice, NextFrame next_frame) {
+        std::vector<float> hear(size_t frames, bool mute_voice, NextFrame next_frame) {
             std::vector<float> heard;
             for (size_t i = 0; i < frames; ++i) {
                 const Frame frame = call_.send(next_frame(), mute_voice);
@@ -597,7 +622,7 @@ namespace {
                     heard.insert(heard.end(), frame.begin(), frame.end());
                 }
             }
-            return rms(heard);
+            return heard;
         }
 
         TestCall call_{test_sounds()};
@@ -609,19 +634,19 @@ TEST_CASE("mixing X is recorded, and a sound that didn't load is refused", "[Cal
     SECTION("with the sounds") {
         auto pipeline = make_pipeline(test_sounds());
         REQUIRE(pipeline->apply_command(SetMixing{.object_ = "rain"}).has_value());
-        CHECK(pipeline->effects().mixing_ == "rain");
+        CHECK(pipeline->effect_state().mixing_ == "rain");
 
         // a mixing object whose sound didn't load
         const auto refused = pipeline->apply_command(SetMixing{.object_ = "birds"});
         REQUIRE_FALSE(refused.has_value());
         CHECK(refused.error() == "The birds sound isn't available");
-        CHECK(pipeline->effects().mixing_ == "rain");
+        CHECK(pipeline->effect_state().mixing_ == "rain");
     }
 
     SECTION("with no sounds at all") {
         auto pipeline = make_pipeline(nullptr);
         CHECK_FALSE(pipeline->apply_command(SetMixing{.object_ = "rain"}).has_value());
-        CHECK_FALSE(pipeline->effects().mixing_.has_value());
+        CHECK_FALSE(pipeline->effect_state().mixing_.has_value());
     }
 }
 
@@ -635,7 +660,8 @@ TEST_CASE("The sound plays behind the partner's audio, however quiet", "[CallPip
 }
 
 TEST_CASE("With a sound on, the listener hears nothing while the partner is silent", "[CallPipeline]") {
-    // the pitch shift delays the partner's audio, and the sound follows it
+    // with the shift on, the sound stops as soon as the partner goes silent, while the voice it delays plays out a
+    // little longer
     const int semitones = GENERATE(0, -CommandParser::kMaxPitch);
     CAPTURE(semitones);
     MixingCall call;
@@ -653,6 +679,17 @@ TEST_CASE("With a sound on, the listener hears nothing while the partner is sile
         call.hear_silence(5);
         CHECK(sounds_silent(call.hear_silence(15)));
     }
+}
+
+TEST_CASE("The sound isn't shifted with the partner's voice", "[CallPipeline]") {
+    MixingCall call;
+    REQUIRE(call.apply(SetPitch{.semitones_ = CommandParser::kMaxPitch}).has_value());
+    REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
+
+    // within the sound's loud half
+    const auto heard = call.heard_partner(kSettleFrames);
+    const float shifted_sound = kSoundFrequency * std::pow(2.0F, static_cast<float>(CommandParser::kMaxPitch) / 12.0F);
+    CHECK(power_at(heard, kSoundFrequency) > power_at(heard, shifted_sound) * 10.0F);
 }
 
 TEST_CASE("The sound pauses on silence and carries on from the same spot", "[CallPipeline]") {
@@ -713,18 +750,18 @@ TEST_CASE("reset turns every effect off", "[CallPipeline]") {
     REQUIRE(pipeline->apply_command(SetAgc{.level_ = CommandParser::kMaxAgc / 2}).has_value());
     REQUIRE(pipeline->apply_command(SetMixing{.object_ = "rain"}).has_value());
     REQUIRE(pipeline->apply_command(SetPitch{.semitones_ = -CommandParser::kMaxPitch}).has_value());
-    REQUIRE(pipeline->effects().agc_.has_value());
-    REQUIRE(pipeline->effects().mixing_.has_value());
-    REQUIRE(pipeline->effects().pitch_.has_value());
+    REQUIRE(pipeline->effect_state().agc_.has_value());
+    REQUIRE(pipeline->effect_state().mixing_.has_value());
+    REQUIRE(pipeline->effect_state().pitch_.has_value());
 
     REQUIRE(pipeline->apply_command(CAM::API::ResetEffects{}).has_value());
-    CHECK(pipeline->effects() == CAM::API::EffectState{});
+    CHECK(pipeline->effect_state() == CAM::API::EffectState{});
 }
 
 TEST_CASE("reset with nothing on changes nothing", "[CallPipeline]") {
     auto pipeline = make_pipeline(test_sounds());
     REQUIRE(pipeline->apply_command(CAM::API::ResetEffects{}).has_value());
-    CHECK(pipeline->effects() == CAM::API::EffectState{});
+    CHECK(pipeline->effect_state() == CAM::API::EffectState{});
 }
 
 TEST_CASE("After reset the sound stops", "[CallPipeline]") {

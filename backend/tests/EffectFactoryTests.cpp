@@ -5,6 +5,7 @@
 #include "dsp/Effect.hpp"
 #include "dsp/EffectFactory.hpp"
 #include "dsp/Mixer.hpp"
+#include "dsp/MixingSampleLoader.hpp"
 #include "dsp/PitchShift.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -25,6 +26,7 @@ using CAM::DSP::EffectType;
 using CAM::DSP::make_effect;
 using CAM::DSP::make_effect_as;
 using CAM::DSP::Mixer;
+using CAM::DSP::MixingSamples;
 using CAM::DSP::PitchShift;
 using CAM::DSP::rms;
 
@@ -51,6 +53,13 @@ namespace {
         REQUIRE(concrete != nullptr);
         return *concrete;
     }
+
+    // the sounds a mixer can play: just "rain"
+    std::shared_ptr<const MixingSamples> rain(const std::vector<float>& sound) {
+        auto samples = std::make_shared<MixingSamples>();
+        samples->sounds_.emplace("rain", std::make_shared<const std::vector<float>>(sound));
+        return samples;
+    }
 }
 
 TEST_CASE("Each effect type builds that effect with its default settings", "[EffectFactory]") {
@@ -62,6 +71,11 @@ TEST_CASE("Each effect type builds that effect with its default settings", "[Eff
 
     auto pitch_shift = build(EffectType::kPitchShift);
     CHECK(as<PitchShift>(*pitch_shift).semitones() == PitchShift::Settings{}.semitones_);
+
+    // with no sounds, so it has none to play
+    auto mixer = build(EffectType::kMixer);
+    CHECK(as<Mixer>(*mixer).gain() == Mixer::Settings{}.gain_);
+    CHECK_FALSE(as<Mixer>(*mixer).set_sound("rain"));
 }
 
 TEST_CASE("Settings build the effect they belong to, with those settings", "[EffectFactory]") {
@@ -71,9 +85,10 @@ TEST_CASE("Settings build the effect they belong to, with those settings", "[Eff
     auto adaptive_agc = build(AdaptiveAgc::Settings{.target_rms_ = AdaptiveAgc::kMaxTargetRms});
     CHECK(as<AdaptiveAgc>(*adaptive_agc).target_rms() == AdaptiveAgc::kMaxTargetRms);
 
-    // the sound arrives too: mixed into silence, it comes out as is
+    // the sounds arrive too: picked and mixed into silence, one comes out as is
     const std::vector<float> sound = {0.1F, -0.1F};
-    auto mixer = build(Mixer::Settings{.samples_ = std::make_shared<const std::vector<float>>(sound), .gain_ = 1.0F});
+    auto mixer = build(Mixer::Settings{.sounds_ = rain(sound), .gain_ = 1.0F});
+    REQUIRE(as<Mixer>(*mixer).set_sound("rain"));
     std::vector<float> frame(sound.size(), 0.0F);
     mixer->process(frame);
     CHECK(frame == sound);
@@ -106,9 +121,8 @@ TEST_CASE("Settings an effect can't be built with are rejected", "[EffectFactory
     REQUIRE_FALSE(adaptive_agc);
     CHECK_FALSE(adaptive_agc.error().empty());
 
-    // and Mixer::create's, including for EffectType::kMixer, whose default settings have no sound
-    CHECK_FALSE(make_effect(Mixer::Settings{.samples_ = std::make_shared<const std::vector<float>>(1, 0.1F), .gain_ = kNan}));
-    const auto mixer = make_effect(EffectType::kMixer);
+    // and Mixer::create's
+    const auto mixer = make_effect(Mixer::Settings{.sounds_ = rain({0.1F}), .gain_ = kNan});
     REQUIRE_FALSE(mixer);
     CHECK_FALSE(mixer.error().empty());
 
@@ -131,10 +145,11 @@ TEST_CASE("make_effect_as hands the effect back as itself, with its settings and
     REQUIRE(simple_agc);
     CHECK((*simple_agc)->target_rms() == Agc::kDefaultTargetRms / 2.0F);
 
-    const std::vector<float> sound = {0.1F, -0.1F};
-    auto mixer = make_effect_as<Mixer>({.samples_ = std::make_shared<const std::vector<float>>(sound), .gain_ = 0.5F});
+    // and set_sound(), which picks the sound while it runs
+    auto mixer = make_effect_as<Mixer>({.sounds_ = rain({0.1F, -0.1F}), .gain_ = 0.5F});
     REQUIRE(mixer);
     CHECK((*mixer)->gain() == 0.5F);
+    CHECK((*mixer)->set_sound("rain"));
 
     // set_semitones() isn't part of Effect either: the owner changes the shift while it runs
     auto pitch_shift = make_effect_as<PitchShift>({.semitones_ = 3});
@@ -150,9 +165,9 @@ TEST_CASE("make_effect_as passes on why an effect can't be built", "[EffectFacto
     REQUIRE_FALSE(adaptive_agc);
     CHECK(adaptive_agc.error() == make_effect(AdaptiveAgc::Settings{.target_rms_ = std::numeric_limits<float>::quiet_NaN()}).error());
 
-    const auto mixer = make_effect_as<Mixer>({});
+    const auto mixer = make_effect_as<Mixer>({.gain_ = -1.0F});
     REQUIRE_FALSE(mixer);
-    CHECK_FALSE(mixer.error().empty());
+    CHECK(mixer.error() == make_effect(Mixer::Settings{.gain_ = -1.0F}).error());
 
     const auto pitch_shift = make_effect_as<PitchShift>({.semitones_ = -PitchShift::kMaxSemitones - 1});
     REQUIRE_FALSE(pitch_shift);

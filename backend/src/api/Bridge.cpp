@@ -133,7 +133,7 @@ namespace CAM::API {
         }
 
         auto applied = pipeline->apply_command(command);
-        return CommandResult{.effects_ = pipeline->effects(),
+        return CommandResult{.effects_ = pipeline->effect_state(),
                              .refusal_ = applied ? std::nullopt : std::optional(std::move(applied.error()))};
     }
 
@@ -142,7 +142,7 @@ namespace CAM::API {
         if (pipeline == nullptr) {
             return std::nullopt;
         }
-        return pipeline->effects();
+        return pipeline->effect_state();
     }
 
     const std::string& Bridge::get_session1() const {
