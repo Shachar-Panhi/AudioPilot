@@ -22,17 +22,25 @@ namespace CAM::API {
 
     void STTQueue::push(const std::string& session_id, std::vector<float> pcm_samples,
                         std::vector<float> noise_reference, Callback callback) {
-        {
-            const std::scoped_lock lock(mutex_);
-            const auto [session, is_new] = waiting_.try_emplace(session_id);
-            session->second.push_back({.pcm_samples_ = std::move(pcm_samples),
-                                       .noise_reference_ = std::move(noise_reference),
-                                       .callback_ = std::move(callback)});
-            if (!is_new) {
-                return; // already in line, or its worker puts it back when the current clip is done
+        std::unique_lock lock(mutex_);
+        const auto [session, is_new] = waiting_.try_emplace(session_id);
+        auto& clips = session->second;
+        if (clips.size() >= kMaxWaitingClips) {
+            lock.unlock(); // the callback isn't ours, so it never runs under the lock
+            if (callback) {
+                callback(std::unexpected(std::string(kTooManyWaiting)));
             }
-            line_.push_back(session_id);
+            return;
         }
+
+        clips.push_back({.pcm_samples_ = std::move(pcm_samples),
+                         .noise_reference_ = std::move(noise_reference),
+                         .callback_ = std::move(callback)});
+        if (!is_new) {
+            return; // already in line, or its worker puts it back when the current clip is done
+        }
+        line_.push_back(session_id);
+        lock.unlock();
         work_ready_.notify_one();
     }
 

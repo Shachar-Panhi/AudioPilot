@@ -1,12 +1,14 @@
 #pragma once
 
 #include <condition_variable>
+#include <cstddef>
 #include <deque>
 #include <expected>
 #include <functional>
 #include <mutex>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -27,6 +29,14 @@ namespace CAM::API {
             std::function<std::expected<Transcript, std::string>(std::vector<float>, std::span<const float>)>;
         using Callback = std::function<void(std::expected<Transcript, std::string>)>;
 
+        // clips a session can have waiting, not counting the one being transcribed. 3 is enough for a few quick
+        // commands in a row while the server is busy. with more, commands would take effect long after they were said
+        static constexpr size_t kMaxWaitingClips = 3;
+
+        // shown to the user
+        static constexpr std::string_view kTooManyWaiting =
+            "too many commands are still waiting. Please try again in a moment.";
+
         // starts one thread per worker. each function is only ever called from its own thread
         explicit STTQueue(std::vector<Transcribe> workers);
 
@@ -39,7 +49,9 @@ namespace CAM::API {
         STTQueue(STTQueue&&) = delete;
         STTQueue& operator=(STTQueue&&) = delete;
 
-        // the callback runs on a worker thread. the session's next clip waits until it returns
+        // the callback runs on a worker thread, and the session's next clip waits until it returns.
+        // a clip over kMaxWaitingClips is refused: its callback gets kTooManyWaiting before push() returns.
+        // the waiting clips are kept, since skipping a command would change the user's final effects
         void push(const std::string& session_id, std::vector<float> pcm_samples, std::vector<float> noise_reference,
                   Callback callback);
 

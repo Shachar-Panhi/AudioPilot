@@ -43,7 +43,7 @@ namespace CAM::API {
         router_(ws_manager_, pc_manager_, bridge_manager_, *this) {}
 
     PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
-        // called from an STT worker. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
+        // called from any thread. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
         return [this](const std::string& session_id, std::expected<STTHandler::Transcript, std::string> transcript) {
             SttResultPacket packet;
             packet.status = transcript ? "success" : "error";

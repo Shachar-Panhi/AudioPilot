@@ -40,7 +40,8 @@ namespace CAM::API {
         STTHandler& operator=(STTHandler&&) = delete;
 
         // noise_reference is the audio just before the clip. it's used to measure noise, not transcribed.
-        // one session's callbacks come in the order of its calls, from a worker thread
+        // one session's callbacks come in the order of its calls, from a worker thread. a session with too many clips
+        // waiting gets an error right away instead (STTQueue::kMaxWaitingClips)
         void transcribe_async(const std::string& session_id, std::vector<float> pcm_samples,
                               std::vector<float> noise_reference, TranscribeCallback callback);
 

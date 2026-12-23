@@ -16,6 +16,9 @@
 using CAM::API::STTQueue;
 
 namespace {
+    static_assert(STTQueue::kMaxWaitingClips >= 2, "the order and fairness tests need two clips waiting");
+    constexpr auto kMaxWaiting = static_cast<int>(STTQueue::kMaxWaitingClips);
+
     using Result = std::expected<STTQueue::Transcript, std::string>;
 
     // only reached when a test fails, so a broken queue fails instead of hanging
@@ -174,7 +177,7 @@ TEST_CASE("a session with many clips doesn't hold up the others", "[STTQueue]") 
 
     queue.push("a", clip(0), {}, log.record("a"));
     REQUIRE(started.try_acquire_for(kTimeout));
-    for (int number = 1; number <= 3; ++number) {
+    for (int number = 1; number <= 2; ++number) {
         queue.push("a", clip(number), {}, log.record("a"));
     }
     for (int number = 1; number <= 2; ++number) {
@@ -183,13 +186,13 @@ TEST_CASE("a session with many clips doesn't hold up the others", "[STTQueue]") 
     queue.push("c", clip(1), {}, log.record("c"));
     gate.open();
 
-    CHECK(log.wait_for(7));
-    CHECK(log.texts() == std::vector<std::string>{"a0", "b1", "c1", "a1", "b2", "a2", "a3"});
+    CHECK(log.wait_for(6));
+    CHECK(log.texts() == std::vector<std::string>{"a0", "b1", "c1", "a1", "b2", "a2"});
 }
 
 TEST_CASE("every result reaches its own session, in order", "[STTQueue]") {
-    constexpr int kSessions = 8;
-    constexpr int kClips = 50;
+    constexpr int kSessions = 100;
+    constexpr int kClips = kMaxWaiting;
     const auto transcribe = [](const std::vector<float>& pcm_samples, std::span<const float>) {
         return transcript(number_of(pcm_samples));
     };
@@ -248,6 +251,76 @@ TEST_CASE("a failed transcription is reported, and the session's next clip still
     CHECK(log.texts() == std::vector<std::string>{"whisper failed", "1"});
 }
 
+TEST_CASE("a clip over the limit is refused right away, and the waiting ones are kept", "[STTQueue]") {
+    Gate gate;
+    std::counting_semaphore<> started{0};
+    const auto transcribe = [&](const std::vector<float>& pcm_samples, std::span<const float>) {
+        started.release();
+        gate.wait();
+        return transcript(number_of(pcm_samples));
+    };
+    Log log;
+    Log refused;
+    Log other;
+    std::vector<std::string> expected{"0"};
+    STTQueue queue({transcribe});
+
+    queue.push("a", clip(0), {}, log.record());
+    REQUIRE(started.try_acquire_for(kTimeout)); // being transcribed, so it doesn't count as waiting
+    for (int number = 1; number <= kMaxWaiting; ++number) {
+        queue.push("a", clip(number), {}, log.record());
+        expected.push_back(std::to_string(number));
+    }
+
+    queue.push("a", clip(kMaxWaiting + 1), {}, refused.record());
+    queue.push("a", clip(kMaxWaiting + 2), {}, nullptr); // a missing callback is fine
+    CHECK(refused.texts() == std::vector<std::string>{std::string(STTQueue::kTooManyWaiting)});
+    CHECK(log.texts().empty());
+
+    // the limit is per session, so others aren't refused
+    queue.push("b", clip(0), {}, other.record());
+    CHECK(other.texts().empty());
+
+    gate.open();
+    CHECK(log.wait_for(expected.size()));
+    CHECK(log.texts() == expected);
+    CHECK(other.wait_for(1));
+    CHECK(other.texts() == std::vector<std::string>{"0"});
+}
+
+TEST_CASE("each finished clip makes room for one more", "[STTQueue]") {
+    std::counting_semaphore<> started{0};
+    std::counting_semaphore<> finish{0};
+    const auto transcribe = [&](const std::vector<float>& pcm_samples, std::span<const float>) {
+        started.release();
+        (void)finish.try_acquire_for(kTimeout);
+        return transcript(number_of(pcm_samples));
+    };
+    Log log;
+    Log refused;
+    STTQueue queue({transcribe});
+
+    queue.push("a", clip(0), {}, log.record());
+    REQUIRE(started.try_acquire_for(kTimeout));
+    for (int number = 1; number <= kMaxWaiting; ++number) {
+        queue.push("a", clip(number), {}, log.record());
+    }
+    queue.push("a", clip(0), {}, refused.record());
+    CHECK(refused.texts().size() == 1);
+
+    // the first clip is done and the second is being transcribed, so one place is free
+    finish.release();
+    REQUIRE(started.try_acquire_for(kTimeout));
+    queue.push("a", clip(kMaxWaiting + 1), {}, log.record());
+    CHECK(refused.texts().size() == 1);
+    queue.push("a", clip(0), {}, refused.record());
+    CHECK(refused.texts().size() == 2);
+
+    finish.release(kMaxWaiting + 1);
+    CHECK(log.wait_for(STTQueue::kMaxWaitingClips + 2));
+    CHECK(log.texts().back() == std::to_string(kMaxWaiting + 1));
+}
+
 TEST_CASE("destroying the queue finishes the waiting clips first", "[STTQueue]") {
     Gate gate;
     std::counting_semaphore<> started{0};
@@ -260,14 +333,16 @@ TEST_CASE("destroying the queue finishes the waiting clips first", "[STTQueue]")
         return transcript(number);
     };
     Log log;
+    std::vector<std::string> expected;
     {
         STTQueue queue({transcribe, transcribe});
-        for (int number = 0; number < 4; ++number) {
+        for (int number = 0; number < kMaxWaiting; ++number) {
             queue.push("a", clip(number), {}, log.record());
+            expected.push_back(std::to_string(number));
         }
         REQUIRE(started.try_acquire_for(kTimeout));
         gate.open();
     }
 
-    CHECK(log.texts() == std::vector<std::string>{"0", "1", "2", "3"});
+    CHECK(log.texts() == expected);
 }
