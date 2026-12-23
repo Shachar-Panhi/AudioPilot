@@ -108,11 +108,19 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - `apply_command()` is where an effect takes its voice command. It has a branch for every `EffectCommand`, and a new command doesn't compile until it gets one. It runs on the io thread while `process()` runs on the RTP thread.
   - `reset` puts every effect back the way it is at the start of a call: the AGC is turned off and reset, so its gain goes straight back to unity and it forgets the speech it heard, and the mixer is stopped. The pitch shift is only turned off, not reset: turning it off already brings the voice back on time within a frame, and dropping what it buffered would only add a click.
   - A new effect in the pipeline gets a member of its own type and a place in `effects_` in the constructor, and must be turned off in `reset_effects()` too.
+- `STTHandler` (`src/api/STTHandler.hpp`) turns PTT clips into transcripts, for several users at the same time. It loads the grammar once, builds `kNumWorkers` workers at startup and runs them through one `STTQueue`. `transcribe_async()` is the only way in, so no clip skips the queue.
+  - `STTWorker` (`src/api/STTWorker.hpp`) transcribes one clip at a time: noise suppression, then Whisper with its VAD. It isn't thread-safe. Each worker has its own Whisper context, so each one adds a full copy of the model to memory. Workers share only the grammar, which is only read.
+  - Keep `flash_attn` off in `STTWorker::create()`. With it on, leftovers from the previous clip can change a transcript, so one user's audio could make another user's command fail.
+  - `STTQueue` (`src/api/STTQueue.hpp`) shares the workers between sessions, with one thread per worker. Each session has its own queue, and the sessions wait in one line. After each clip, a session with more waiting goes to the back of the line, so nobody holds up the others.
+  - Only one clip per session is transcribed at a time, and the next one waits until the previous callback returns. That keeps a user's commands in order, so callbacks must hand their work over quickly, like `Coordinator` does by posting to the io executor.
+  - Don't replace the queue with a `boost::asio::strand` per session. A strand keeps the order, but runs its whole backlog before giving the thread back.
+  - A session can have up to `kMaxWaitingClips` waiting. A clip over that is refused right away with `kTooManyWaiting`, which the user gets as an error `stt_result`. The waiting clips are never dropped, since skipping a command would change the user's final effects.
+  - `STTQueue` gets the transcribing as functions, so `STTQueueTests.cpp` uses fakes and needs no model. The tests wait on semaphores, not sleeps. Run them under the TSan preset too after changing the queue.
 - `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
 - Resource-owning classes delete copy and move.
-- **Threading:** libdatachannel callbacks and the STT worker run on their own threads. `boost::asio::post` to the io executor before touching `WebsocketManager`, `PeerConnectionManager` or `BridgeManager`.
+- **Threading:** libdatachannel callbacks and the STT workers run on their own threads. `boost::asio::post` to the io executor before touching `WebsocketManager`, `PeerConnectionManager` or `BridgeManager`.
 - Tunable numbers are `static constexpr` members with a comment saying why the value was chosen.
 
 ## Voice commands
