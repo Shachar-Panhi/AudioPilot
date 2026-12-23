@@ -36,7 +36,8 @@ namespace CAM::API {
 
         whisper_context_params cparams = whisper_context_default_params();
         cparams.use_gpu = use_gpu;
-        cparams.flash_attn = true;
+        // flash attention lets leftovers from the previous clip change a transcript, so it stays off
+        cparams.flash_attn = false;
 
         const std::string path_str = model_path.string();
         ContextHandle ctx(
