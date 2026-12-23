@@ -158,6 +158,7 @@ namespace CAM::API {
 
         if (stt_handler_ && !audio_samples.empty()) {
             stt_handler_->transcribe_async(
+                session_id_,
                 std::move(audio_samples),
                 std::move(noise_reference),
                 [session_id = session_id_, on_transcript = on_transcript_](std::expected<STTHandler::Transcript, std::string> transcript_res) {

@@ -1,16 +1,28 @@
 #include "STTHandler.hpp"
 
+#include <span>
 #include <spdlog/spdlog.h>
 #include <utility>
 
 namespace CAM::API {
 
-    STTHandler::STTHandler(std::unique_ptr<STTWorker> worker)
-        : worker_(std::move(worker)) {}
-
-    STTHandler::~STTHandler() {
-        worker_pool_.join();
+    namespace {
+        std::vector<STTQueue::Transcribe> transcribe_functions(const std::vector<std::unique_ptr<STTWorker>>& workers) {
+            std::vector<STTQueue::Transcribe> functions;
+            functions.reserve(workers.size());
+            for (const auto& worker : workers) {
+                functions.emplace_back([worker = worker.get()](std::vector<float> pcm_samples,
+                                                               std::span<const float> noise_reference) {
+                    return worker->transcribe(std::move(pcm_samples), noise_reference);
+                });
+            }
+            return functions;
+        }
     }
+
+    STTHandler::STTHandler(std::vector<std::unique_ptr<STTWorker>> workers)
+        : workers_(std::move(workers)),
+          queue_(transcribe_functions(workers_)) {}
 
     std::expected<std::shared_ptr<STTHandler>, std::string>
     STTHandler::create(const std::filesystem::path& model_path,
@@ -36,37 +48,28 @@ namespace CAM::API {
             spdlog::info("Whisper VAD model enabled: {}", valid_vad_path.string());
         }
 
-        auto worker = STTWorker::create(model_path, valid_vad_path, use_gpu, enable_noise_suppression,
-                                        std::move(grammar));
-        if (!worker) {
-            return std::unexpected(std::move(worker.error()));
+        std::vector<std::unique_ptr<STTWorker>> workers;
+        workers.reserve(kNumWorkers);
+        for (size_t i = 0; i < kNumWorkers; ++i) {
+            auto worker = STTWorker::create(model_path, valid_vad_path, use_gpu, enable_noise_suppression, grammar);
+            if (!worker) {
+                return std::unexpected(std::move(worker.error()));
+            }
+            workers.push_back(std::move(*worker));
         }
 
-        spdlog::info("Whisper STT initialized ({}, server noise suppression {}). System optimizations: {}",
+        spdlog::info("Whisper STT initialized ({}, {} workers, server noise suppression {}). System optimizations: {}",
                      model_path.filename().string(),
+                     workers.size(),
                      enable_noise_suppression ? "on" : "off",
                      whisper_print_system_info());
 
-        return std::shared_ptr<STTHandler>(new STTHandler(std::move(*worker)));
+        return std::shared_ptr<STTHandler>(new STTHandler(std::move(workers)));
     }
 
-    std::expected<STTHandler::Transcript, std::string>
-    STTHandler::transcribe(std::vector<float> pcm_samples, std::span<const float> noise_reference) {
-        const std::scoped_lock lock(mutex_);
-        return worker_->transcribe(std::move(pcm_samples), noise_reference);
-    }
-
-    void STTHandler::transcribe_async(std::vector<float> pcm_samples, std::vector<float> noise_reference,
-                                      TranscribeCallback callback) {
-        boost::asio::post(worker_pool_, [self = shared_from_this(),
-                                         samples = std::move(pcm_samples),
-                                         reference = std::move(noise_reference),
-                                         callback = std::move(callback)]() mutable {
-            auto result = self->transcribe(std::move(samples), reference);
-            if (callback) {
-                callback(std::move(result));
-            }
-        });
+    void STTHandler::transcribe_async(const std::string& session_id, std::vector<float> pcm_samples,
+                                      std::vector<float> noise_reference, TranscribeCallback callback) {
+        queue_.push(session_id, std::move(pcm_samples), std::move(noise_reference), std::move(callback));
     }
 
 }
