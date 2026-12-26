@@ -10,6 +10,7 @@ namespace CAM::API {
     class PeerConnection : public std::enable_shared_from_this<PeerConnection> {
     public:
         static constexpr int kOpusPayloadType = 111;
+        static constexpr auto kControlChannelLabel = "control";
 
         using SignalingCallback = std::function<void(std::string)>;
         using PeerCallback = std::function<void(const std::shared_ptr<PeerConnection>&)>;
@@ -27,6 +28,7 @@ namespace CAM::API {
         void send_audio_packet(const rtc::binary& packet);
 
         void setup_media_tracks();
+        void setup_control_channel();
         void process_packets();
         static std::string enforce_16khz(std::string sdp);
 
@@ -41,6 +43,7 @@ namespace CAM::API {
         
         std::shared_ptr<rtc::PeerConnection> rtc_connection_;
         std::shared_ptr<rtc::Track> audio_track_;
+        std::shared_ptr<rtc::DataChannel> control_channel_; // a new one for each call
 
         SignalingCallback send_signaling_;
         AudioPacketCallback on_audio_packet_;

@@ -34,6 +34,8 @@ namespace CAM::API {
 
     void PeerConnection::initialize_webrtc() {
         rtc::Configuration config;
+        // creating the control channel would otherwise send the offer itself, before everything is set up
+        config.disableAutoNegotiation = true;
         rtc_connection_ = std::make_shared<rtc::PeerConnection>(config);
 
         rtc_connection_->onStateChange([weak_self = weak_from_this()](rtc::PeerConnection::State state) {
@@ -59,7 +61,11 @@ namespace CAM::API {
         }
 
         setup_media_tracks();
+        setup_control_channel();
         process_packets();
+
+        // sends the offer, so it's last
+        rtc_connection_->setLocalDescription();
     }
 
     void PeerConnection::setup_media_tracks() {
@@ -68,8 +74,18 @@ namespace CAM::API {
 
         audio_track_ = rtc_connection_->addTrack(media);
         audio_track_->setMediaHandler(std::make_shared<rtc::RtcpReceivingSession>());
+    }
 
-        rtc_connection_->setLocalDescription();
+    void PeerConnection::setup_control_channel() {
+        // reliable and ordered by default, so a PTT release can't overtake its press
+        control_channel_ = rtc_connection_->createDataChannel(kControlChannelLabel);
+
+        control_channel_->onOpen([session_id = session_id_]() {
+            spdlog::info("[{}] Control channel open", session_id);
+        });
+        control_channel_->onClosed([session_id = session_id_]() {
+            spdlog::info("[{}] Control channel closed", session_id);
+        });
     }
 
     void PeerConnection::send_audio_packet(const rtc::binary& packet) {

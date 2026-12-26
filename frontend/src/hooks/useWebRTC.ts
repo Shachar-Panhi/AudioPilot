@@ -29,6 +29,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
   const isMountedRef = useRef<boolean>(true);
   const wsRef = useRef<WebSocket | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const controlChannelRef = useRef<RTCDataChannel | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const micPromiseRef = useRef<Promise<void> | null>(null);
   const messageIdRef = useRef<number>(0);
@@ -51,6 +52,12 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
+    }
+    if (controlChannelRef.current) {
+      // closed along with the peer connection below
+      controlChannelRef.current.onopen = null;
+      controlChannelRef.current.onclose = null;
+      controlChannelRef.current = null;
     }
     if (pcRef.current) {
       pcRef.current.close();
@@ -204,6 +211,18 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
           remoteAudioRef.current.srcObject = new MediaStream([event.track]);
         }
       }
+    };
+
+    // the server creates the control channel, since it's the one sending the offer
+    pc.ondatachannel = ({ channel }) => {
+      controlChannelRef.current = channel;
+      channel.onopen = () => {
+        appendLog('Control channel open.', 'system');
+      };
+      channel.onclose = () => {
+        controlChannelRef.current = null;
+        appendLog('Control channel closed.', 'system');
+      };
     };
 
     appendLog('Requesting microphone access...', 'system');
