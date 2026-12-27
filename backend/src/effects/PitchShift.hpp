@@ -10,7 +10,7 @@
 #include "commands/CommandParser.hpp"
 #include "effects/Effect.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     // shifts the pitch of a voice by whole semitones, keeping its speed and its formants, so it sounds like the same
     // person speaking higher or lower rather than a chipmunk or a giant. built on Signalsmith Stretch.
@@ -89,4 +89,4 @@ namespace CAM::DSP {
         std::atomic<bool> reset_requested_{false};
     };
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

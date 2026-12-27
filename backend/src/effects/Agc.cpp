@@ -4,7 +4,7 @@
 
 #include "audio/AudioMetrics.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     Agc::Agc(float target_rms) noexcept
         : target_rms_(std::clamp(target_rms, kSilenceRms, 1.0F)) {}
@@ -23,4 +23,4 @@ namespace CAM::DSP {
         }
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

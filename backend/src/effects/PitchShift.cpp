@@ -12,7 +12,7 @@
 
 #include "audio/OpusTranscoder.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     namespace {
         constexpr float kMsPerSecond = 1000.0F;
@@ -129,4 +129,4 @@ namespace CAM::DSP {
         }
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

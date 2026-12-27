@@ -14,7 +14,7 @@
 #include "effects/Effect.hpp"
 #include "effects/MixingSampleLoader.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     // mixes a looping sound, like rain for "mixing rain", into every frame. the sound wraps back to its start when it
     // ends, and the sum is soft clipped so loud peaks bend toward ±1 instead of clipping harshly.
@@ -102,4 +102,4 @@ namespace CAM::DSP {
         std::atomic<std::uint64_t> request_{kNoSound};
     };
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

@@ -22,7 +22,7 @@
 
 using Catch::Matchers::WithinAbs;
 using CAM::Audio::rms;
-using CAM::DSP::PitchShift;
+using CAM::Effects::PitchShift;
 
 namespace {
     constexpr auto kFrameSize = static_cast<size_t>(CAM::Audio::OpusTranscoder::kFrameSize);

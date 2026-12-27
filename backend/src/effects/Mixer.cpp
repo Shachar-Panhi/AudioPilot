@@ -6,7 +6,7 @@
 #include <iterator>
 #include <utility>
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     namespace {
         // a request holds the sound in its low half and the count of starts in its high half, where it can wrap freely
@@ -105,4 +105,4 @@ namespace CAM::DSP {
         return std::copysign(kSoftClipKnee + (kHeadroom * std::tanh((magnitude - kSoftClipKnee) / kHeadroom)), sample);
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

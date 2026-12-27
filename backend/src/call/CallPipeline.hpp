@@ -42,7 +42,7 @@ namespace CAM::API {
         // session_id is the source user's, for the logs. mixing_samples are the sounds "mixing <object>" can play,
         // and null means none can
         static std::expected<std::unique_ptr<CallPipeline>, std::string>
-        create(std::string session_id, std::shared_ptr<const DSP::MixingSamples> mixing_samples);
+        create(std::string session_id, std::shared_ptr<const Effects::MixingSamples> mixing_samples);
 
         ~CallPipeline() = default;
 
@@ -68,8 +68,9 @@ namespace CAM::API {
     private:
         using Frame = std::array<float, Audio::OpusTranscoder::kDecodedPacketSize>;
 
-        CallPipeline(std::string session_id, Audio::OpusTranscoder transcoder, std::unique_ptr<DSP::PitchShift> pitch,
-                     std::unique_ptr<DSP::AdaptiveAgc> agc, std::unique_ptr<DSP::Mixer> mixer);
+        CallPipeline(std::string session_id, Audio::OpusTranscoder transcoder,
+                     std::unique_ptr<Effects::PitchShift> pitch, std::unique_ptr<Effects::AdaptiveAgc> agc,
+                     std::unique_ptr<Effects::Mixer> mixer);
 
         Frame decode_voice(std::span<const uint8_t> payload, bool mute_voice);
         void set_pitch(int semitones);
@@ -83,12 +84,12 @@ namespace CAM::API {
 
         // owned as themselves, since the commands change them through their own setters while process() runs.
         // built once and never replaced
-        std::unique_ptr<DSP::PitchShift> pitch_;
-        std::unique_ptr<DSP::AdaptiveAgc> agc_;
-        std::unique_ptr<DSP::Mixer> mixer_;
+        std::unique_ptr<Effects::PitchShift> pitch_;
+        std::unique_ptr<Effects::AdaptiveAgc> agc_;
+        std::unique_ptr<Effects::Mixer> mixer_;
         // the same effects, in the order process() runs them. never changed, so process() runs them without a lock.
         // declared after them, since it's made from them
-        std::vector<DSP::Effect*> effects_;
+        std::vector<Effects::Effect*> effects_;
 
         EffectState effect_state_; // changed by apply_command() as effects are turned on and off
     };

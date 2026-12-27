@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     // loads the WAV files the mixing effect plays into the call, as ready-to-use samples
 
@@ -49,4 +49,4 @@ namespace CAM::DSP {
     // error kept, and the rest still load
     [[nodiscard]] MixingSamples load_mixing_samples(const std::filesystem::path& sounds_dir);
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

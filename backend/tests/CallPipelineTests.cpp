@@ -98,7 +98,8 @@ namespace {
         return std::move(*transcoder);
     }
 
-    std::unique_ptr<CallPipeline> make_pipeline(std::shared_ptr<const CAM::DSP::MixingSamples> mixing_samples = nullptr) {
+    std::unique_ptr<CallPipeline>
+    make_pipeline(std::shared_ptr<const CAM::Effects::MixingSamples> mixing_samples = nullptr) {
         auto pipeline = CallPipeline::create("test", std::move(mixing_samples));
         REQUIRE(pipeline);
         return std::move(*pipeline);
@@ -108,7 +109,7 @@ namespace {
     class TestCall {
     public:
         TestCall() = default;
-        explicit TestCall(std::shared_ptr<const CAM::DSP::MixingSamples> mixing_samples)
+        explicit TestCall(std::shared_ptr<const CAM::Effects::MixingSamples> mixing_samples)
             : pipeline_(make_pipeline(std::move(mixing_samples))) {}
 
         // sends the payload as the next packet, checks that only the payload changed, and returns what the partner hears
@@ -575,8 +576,8 @@ namespace {
         return std::make_shared<const std::vector<float>>(std::move(sound));
     }
 
-    std::shared_ptr<const CAM::DSP::MixingSamples> test_sounds() {
-        auto samples = std::make_shared<CAM::DSP::MixingSamples>();
+    std::shared_ptr<const CAM::Effects::MixingSamples> test_sounds() {
+        auto samples = std::make_shared<CAM::Effects::MixingSamples>();
         samples->sounds_.emplace("rain", tone_sound({kLoudRain, kQuietRain}));
         samples->sounds_.emplace("wind", tone_sound({kWind}));
         return samples;

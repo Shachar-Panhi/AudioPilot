@@ -31,7 +31,7 @@ int main() {
 
     // every mixing sound, loaded once so a command never reads a file or resamples during a call
     auto mixing_samples =
-        std::make_shared<const CAM::DSP::MixingSamples>(CAM::DSP::load_mixing_samples(MIXING_SOUNDS_DIR));
+        std::make_shared<const CAM::Effects::MixingSamples>(CAM::Effects::load_mixing_samples(MIXING_SOUNDS_DIR));
     for (const auto& error : mixing_samples->errors_) {
         spdlog::warn("Mixing sound not available: {}", error);
     }

@@ -12,7 +12,7 @@
 #include "audio/OpusTranscoder.hpp"
 #include "commands/CommandParser.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     namespace {
         constexpr std::uint16_t kStereoChannels = 2;
@@ -128,4 +128,4 @@ namespace CAM::DSP {
         return samples;
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

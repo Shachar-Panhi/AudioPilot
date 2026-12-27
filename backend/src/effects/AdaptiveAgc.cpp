@@ -8,7 +8,7 @@
 #include "audio/AudioMetrics.hpp"
 #include "audio/OpusTranscoder.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     namespace {
         // the strength while the AGC is off
@@ -164,4 +164,4 @@ namespace CAM::DSP {
         }
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

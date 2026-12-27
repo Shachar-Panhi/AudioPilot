@@ -19,16 +19,16 @@
 
 using Catch::Matchers::WithinRel;
 using CAM::Audio::rms;
-using CAM::DSP::AdaptiveAgc;
-using CAM::DSP::Agc;
-using CAM::DSP::Effect;
-using CAM::DSP::EffectSettings;
-using CAM::DSP::EffectType;
-using CAM::DSP::make_effect;
-using CAM::DSP::make_effect_as;
-using CAM::DSP::Mixer;
-using CAM::DSP::MixingSamples;
-using CAM::DSP::PitchShift;
+using CAM::Effects::AdaptiveAgc;
+using CAM::Effects::Agc;
+using CAM::Effects::Effect;
+using CAM::Effects::EffectSettings;
+using CAM::Effects::EffectType;
+using CAM::Effects::make_effect;
+using CAM::Effects::make_effect_as;
+using CAM::Effects::Mixer;
+using CAM::Effects::MixingSamples;
+using CAM::Effects::PitchShift;
 
 namespace {
     constexpr auto kFrameSize = static_cast<size_t>(CAM::Audio::OpusTranscoder::kFrameSize);

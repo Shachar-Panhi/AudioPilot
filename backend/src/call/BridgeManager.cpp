@@ -5,7 +5,7 @@
 namespace CAM::API {
 
     BridgeManager::BridgeManager(std::shared_ptr<STTHandler> stt_handler, PTTHandler::TranscriptCallback on_transcript,
-                                 std::shared_ptr<const DSP::MixingSamples> mixing_samples)
+                                 std::shared_ptr<const Effects::MixingSamples> mixing_samples)
         : stt_handler_(std::move(stt_handler)),
           on_transcript_(std::move(on_transcript)),
           mixing_samples_(std::move(mixing_samples)) {}

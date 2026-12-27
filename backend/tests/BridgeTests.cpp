@@ -15,7 +15,8 @@ using CAM::Commands::SetPitch;
 
 namespace {
     // commands never touch the network, so the bridge needs no peers and no STT
-    std::shared_ptr<Bridge> make_bridge(const std::shared_ptr<const CAM::DSP::MixingSamples>& mixing_samples = nullptr) {
+    std::shared_ptr<Bridge>
+    make_bridge(const std::shared_ptr<const CAM::Effects::MixingSamples>& mixing_samples = nullptr) {
         return std::make_shared<Bridge>(std::weak_ptr<PeerConnection>{}, std::weak_ptr<PeerConnection>{}, "A", "B",
                                         nullptr, CAM::API::PTTHandler::TranscriptCallback{}, mixing_samples);
     }
@@ -97,7 +98,7 @@ TEST_CASE("A user's pitch changes only how they hear their partner", "[Bridge]")
 }
 
 TEST_CASE("A user's mixing changes only how they hear their partner", "[Bridge]") {
-    auto samples = std::make_shared<CAM::DSP::MixingSamples>();
+    auto samples = std::make_shared<CAM::Effects::MixingSamples>();
     samples->sounds_.emplace("rain", std::make_shared<const std::vector<float>>(1, 0.1F));
     const auto bridge = make_bridge(samples);
 
@@ -112,7 +113,7 @@ TEST_CASE("A user's mixing changes only how they hear their partner", "[Bridge]"
 }
 
 TEST_CASE("A user's reset clears only their own effects", "[Bridge]") {
-    auto samples = std::make_shared<CAM::DSP::MixingSamples>();
+    auto samples = std::make_shared<CAM::Effects::MixingSamples>();
     samples->sounds_.emplace("rain", std::make_shared<const std::vector<float>>(1, 0.1F));
     const auto bridge = make_bridge(samples);
     REQUIRE(bridge->apply_command("A", SetAgc{.level_ = 50}).has_value());

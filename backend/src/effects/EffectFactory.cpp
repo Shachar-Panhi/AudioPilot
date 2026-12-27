@@ -4,7 +4,7 @@
 #include <string>
 #include <utility>
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     namespace {
         using EffectResult = std::expected<std::unique_ptr<Effect>, std::string>;
@@ -44,4 +44,4 @@ namespace CAM::DSP {
         return std::unexpected("unknown effect type " + std::to_string(std::to_underlying(type)));
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

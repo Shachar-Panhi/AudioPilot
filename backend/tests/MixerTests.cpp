@@ -18,8 +18,8 @@
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
-using CAM::DSP::Mixer;
-using CAM::DSP::MixingSamples;
+using CAM::Effects::Mixer;
+using CAM::Effects::MixingSamples;
 
 namespace {
     // values well under the knee, so soft clipping leaves them alone and sums can be compared exactly

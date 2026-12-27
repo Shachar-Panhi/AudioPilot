@@ -11,7 +11,7 @@
 #include "effects/Agc.hpp"
 #include "effects/Effect.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     // automatic gain control for a live call. it moves speech toward a target RMS level within Agc's gain limits, by as
     // much of the way as set_level() asks for, but:
@@ -121,4 +121,4 @@ namespace CAM::DSP {
         std::atomic<bool> reset_requested_{false};
     };
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

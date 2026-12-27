@@ -4,7 +4,7 @@
 
 #include "effects/Effect.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     // baseline automatic gain control: scales each frame so its RMS level moves to a target.
     // every frame is handled on its own, with no smoothing between frames, so the gain can jump.
@@ -41,4 +41,4 @@ namespace CAM::DSP {
         float target_rms_;
     };
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

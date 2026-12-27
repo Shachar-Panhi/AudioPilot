@@ -13,8 +13,8 @@
 namespace CAM::API {
 
     CallPipeline::CallPipeline(std::string session_id, Audio::OpusTranscoder transcoder,
-                               std::unique_ptr<DSP::PitchShift> pitch, std::unique_ptr<DSP::AdaptiveAgc> agc,
-                               std::unique_ptr<DSP::Mixer> mixer)
+                               std::unique_ptr<Effects::PitchShift> pitch, std::unique_ptr<Effects::AdaptiveAgc> agc,
+                               std::unique_ptr<Effects::Mixer> mixer)
         : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)), pitch_(std::move(pitch)),
           agc_(std::move(agc)), mixer_(std::move(mixer)),
           // the pitch shift first, so the AGC levels the voice as it's heard, which makes up for upward shifts coming
@@ -23,24 +23,25 @@ namespace CAM::API {
           effects_{pitch_.get(), agc_.get(), mixer_.get()} {}
 
     std::expected<std::unique_ptr<CallPipeline>, std::string>
-    CallPipeline::create(std::string session_id, std::shared_ptr<const DSP::MixingSamples> mixing_samples) {
+    CallPipeline::create(std::string session_id, std::shared_ptr<const Effects::MixingSamples> mixing_samples) {
         auto transcoder = Audio::OpusTranscoder::create();
         if (!transcoder) {
             return std::unexpected("CallPipeline: failed to create OpusTranscoder - " + transcoder.error());
         }
         // at 0 semitones, so it starts off
-        auto pitch = DSP::make_effect_as<DSP::PitchShift>(DSP::PitchShift::Settings{});
+        auto pitch = Effects::make_effect_as<Effects::PitchShift>(Effects::PitchShift::Settings{});
         if (!pitch) {
             return std::unexpected("CallPipeline: failed to create the pitch shift - " + pitch.error());
         }
-        auto agc = DSP::make_effect_as<DSP::AdaptiveAgc>(DSP::AdaptiveAgc::Settings{});
+        auto agc = Effects::make_effect_as<Effects::AdaptiveAgc>(Effects::AdaptiveAgc::Settings{});
         if (!agc) {
             return std::unexpected("CallPipeline: failed to create the AGC - " + agc.error());
         }
         // every effect starts off
         (*agc)->set_level(0);
         // plays nothing until a sound is picked
-        auto mixer = DSP::make_effect_as<DSP::Mixer>(DSP::Mixer::Settings{.sounds_ = std::move(mixing_samples)});
+        auto mixer = Effects::make_effect_as<Effects::Mixer>(
+            Effects::Mixer::Settings{.sounds_ = std::move(mixing_samples)});
         if (!mixer) {
             return std::unexpected("CallPipeline: failed to create the mixer - " + mixer.error());
         }
@@ -79,7 +80,7 @@ namespace CAM::API {
         // held through a pause could lift it over the threshold
         mixer_->set_paused(Audio::rms(frame) < kSilenceRms);
 
-        for (DSP::Effect* effect : effects_) {
+        for (Effects::Effect* effect : effects_) {
             effect->process(frame);
         }
 
@@ -167,7 +168,7 @@ namespace CAM::API {
         // the AGC's gain goes straight back to unity on the next frame
         set_agc_level(0);
         // through a reference: the unique_ptr has a reset() of its own
-        DSP::AdaptiveAgc& agc = *agc_;
+        Effects::AdaptiveAgc& agc = *agc_;
         agc.reset();
         mixer_->stop();
         effect_state_ = EffectState{};

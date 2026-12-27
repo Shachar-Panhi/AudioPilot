@@ -14,7 +14,7 @@
 #include "effects/Mixer.hpp"
 #include "effects/PitchShift.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     // the effects make_effect can build
     enum class EffectType : std::uint8_t {
@@ -52,4 +52,4 @@ namespace CAM::DSP {
         return std::unique_ptr<EffectT>(dynamic_cast<EffectT*>(effect->release()));
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects

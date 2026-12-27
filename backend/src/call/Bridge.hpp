@@ -26,7 +26,7 @@ namespace CAM::API {
                std::string session2_id,
                const std::shared_ptr<STTHandler>& stt_handler,
                const PTTHandler::TranscriptCallback& on_transcript,
-               const std::shared_ptr<const DSP::MixingSamples>& mixing_samples);
+               const std::shared_ptr<const Effects::MixingSamples>& mixing_samples);
 
         bool contains(const std::string& session_id) const;
         std::string get_partner(const std::string& session_id) const;

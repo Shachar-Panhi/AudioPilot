@@ -17,7 +17,7 @@
 
 using Catch::Matchers::WithinRel;
 using CAM::Audio::rms;
-using CAM::DSP::Agc;
+using CAM::Effects::Agc;
 
 namespace {
     // the live path hands effects one 20ms frame at a time

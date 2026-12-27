@@ -21,11 +21,11 @@
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
-using CAM::DSP::kMaxWavDurationSec;
-using CAM::DSP::load_mixing_sample;
-using CAM::DSP::load_mixing_samples;
-using CAM::DSP::read_call_wav;
-using CAM::DSP::read_wav;
+using CAM::Effects::kMaxWavDurationSec;
+using CAM::Effects::load_mixing_sample;
+using CAM::Effects::load_mixing_samples;
+using CAM::Effects::read_call_wav;
+using CAM::Effects::read_wav;
 
 namespace {
     namespace FS = std::filesystem;

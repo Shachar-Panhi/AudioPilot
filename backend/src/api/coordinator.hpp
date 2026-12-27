@@ -26,7 +26,7 @@ namespace CAM::API {
             std::shared_ptr<WebsocketManager> ws_manager,
             std::shared_ptr<PeerConnectionManager> pc_manager,
             std::shared_ptr<STTHandler> stt_handler,
-            std::shared_ptr<const DSP::MixingSamples> mixing_samples);
+            std::shared_ptr<const Effects::MixingSamples> mixing_samples);
         
         WsCallback process_ws_callback(); 
         ApiCallback process_http_callback();  

@@ -2,7 +2,7 @@
 
 #include <span>
 
-namespace CAM::DSP {
+namespace CAM::Effects {
 
     // base for real-time effects applied to the forwarded audio, one frame per call.
     // process() runs on the RTP thread every frame, so it must not allocate, block or throw.
@@ -25,4 +25,4 @@ namespace CAM::DSP {
         Effect& operator=(Effect&&) noexcept = default;
     };
 
-} // namespace CAM::DSP
+} // namespace CAM::Effects
