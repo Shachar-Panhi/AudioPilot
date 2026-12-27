@@ -1,4 +1,4 @@
-#include "api/STTQueue.hpp"
+#include "stt/STTQueue.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

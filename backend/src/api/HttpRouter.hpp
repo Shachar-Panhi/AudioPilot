@@ -1,8 +1,8 @@
 #pragma once
 
 #include "WebsocketManager.hpp"
-#include "PeerConnectionManager.hpp"
-#include "BridgeManager.hpp"
+#include "webrtc/PeerConnectionManager.hpp"
+#include "call/BridgeManager.hpp"
 
 #include <memory>
 #include <boost/beast.hpp>

@@ -1,6 +1,6 @@
 #include "PTTHandler.hpp"
 #include "../ThirdParty/RtpCpp/RtpPacket.hpp"
-#include "PeerConnection.hpp"
+#include "webrtc/PeerConnection.hpp"
 
 #include <algorithm>
 #include <cstring>

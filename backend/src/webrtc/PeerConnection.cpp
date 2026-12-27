@@ -1,5 +1,5 @@
 #include "PeerConnection.hpp"
-#include "types.hpp"
+#include "api/types.hpp"
 #include "../utils/JsonUtils.hpp"
 
 #include <spdlog/spdlog.h>

@@ -1,10 +1,10 @@
 #include "ThirdParty/RtpCpp/RtpPacket.hpp"
 #include "WavLoader.hpp"
-#include "api/CallPipeline.hpp"
-#include "api/PeerConnection.hpp"
 #include "audio/AudioMetrics.hpp"
 #include "audio/OpusTranscoder.hpp"
+#include "call/CallPipeline.hpp"
 #include "commands/CommandParser.hpp"
+#include "webrtc/PeerConnection.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

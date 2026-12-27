@@ -1,7 +1,7 @@
 #include "api/Listener.hpp"
 #include "api/coordinator.hpp"
-#include "api/PeerConnectionManager.hpp"
-#include "api/STTHandler.hpp"
+#include "webrtc/PeerConnectionManager.hpp"
+#include "stt/STTHandler.hpp"
 #include "commands/CommandParser.hpp"
 #include "effects/MixingSampleLoader.hpp"
 

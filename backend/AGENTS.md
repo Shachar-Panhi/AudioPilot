@@ -57,11 +57,21 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 
 ## Code layout and patterns
 
-- `src/audio/` holds audio helpers that know nothing about calls: the Opus codec, noise suppression, conversion and analysis. They don't include anything from the other folders.
-- `src/commands/` holds what turns a transcript into a command: see [Voice commands](#voice-commands). It doesn't include anything from the other folders either.
-- Each class gets a `.hpp` + `.cpp` pair. All code is in `namespace CAM::API`, except `CAM::Utils` for `src/utils/`, and `CAM::DSP` for `src/effects/` and for the conversion and analysis helpers in `src/audio/`.
-- `src/effects/` holds real-time audio effects, how they're built, and the mixing sounds. Effects derive from `Effect` (`src/effects/Effect.hpp`), which explains the rules for each frame.
-- Helpers that only analyse audio, like `VoiceActivityDetector`, live in `src/audio/` and don't derive from `Effect`. They follow the same per-frame rules.
+| Folder in `src/` | What goes in it |
+|---|---|
+| `api/` | The server: HTTP, WebSockets, `Coordinator`, and the wire format (`types.hpp`) |
+| `call/` | A running call: `Bridge`, `CallPipeline`, `PTTHandler` |
+| `webrtc/` | The peer connections |
+| `stt/` | Turning a PTT clip into a transcript |
+| `commands/` | Turning a transcript into a command |
+| `effects/` | Real-time audio effects, how they're built, and the mixing sounds |
+| `audio/` | Audio helpers that know nothing about calls: the Opus codec, noise suppression, conversion, analysis |
+| `utils/` | Small general helpers |
+
+- Folders depend on each other in one direction: `api` → `call` → `webrtc`, `stt`, `effects` → `commands`, `audio`. Keep it that way. The one exception is `PeerConnection`, which uses `api/types.hpp`.
+- Include files from other folders by their path in `src/` (`"audio/OpusTranscoder.hpp"`).
+- Each class gets a `.hpp` + `.cpp` pair. The namespaces don't follow the folders: code is in `CAM::API`, except `CAM::DSP` for `effects/` and for the conversion and analysis helpers in `audio/`, and `CAM::Utils` for `utils/`.
+- Effects derive from `Effect` (`src/effects/Effect.hpp`), which explains the rules for each frame. Helpers that only analyse audio, like `VoiceActivityDetector`, don't derive from it, but follow the same per-frame rules.
 - `Agc` (`src/effects/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header.
 - `AdaptiveAgc` (`src/effects/AdaptiveAgc.hpp`) is the AGC for live calls. It keeps `Agc`'s gain limits and silence level, but adapts only once its own `VoiceActivityDetector` has heard speech for a few frames in a row (so clicks don't count), and holds the gain through pauses. It smooths the gain with attack/release, ramps it sample by sample, and caps boosted peaks for that frame only. Its header explains each tuned constant.
   - `set_level()` is for `agc <level>`: how much of the correction toward the target is applied, as level / `kMaxLevel` of it in dB (`strength()`). `kMaxLevel` brings speech all the way to the target, `kMaxLevel / 2` halfway, which is the standard amount, and 0 turns it off. The target itself stays at `Agc`'s default unless `set_target_rms()` changes it. A new `AdaptiveAgc` starts at full strength.
@@ -97,7 +107,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - Free of clicks where it wraps from its end back to its start. Crossfade the end into the start if it isn't.
   - dr_wav's implementation is compiled once, in the `dr_wav` target that `CMakeLists.txt` generates, so `src/` only includes `dr_wav.h`.
 - Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/audio/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
-- `CallPipeline` (`src/api/CallPipeline.hpp`) carries one direction of a call: decode, encode, and back into the same RTP packet. `Bridge` owns two, one per direction. Call effects go between the decode and the encode.
+- `CallPipeline` (`src/call/CallPipeline.hpp`) carries one direction of a call: decode, encode, and back into the same RTP packet. `Bridge` owns two, one per direction. Call effects go between the decode and the encode.
   - Each effect is built once with `make_effect_as`, starts off, and is never replaced. The pipeline owns each as its own type (`pitch_`, `agc_`, `mixer_`), since commands change them through their own setters while `process()` runs. `effects_` points at the same effects, in the order `process()` runs them on each frame. It's set in the constructor and never changes, so `process()` runs it without a lock. `CallPipelineTests.cpp` checks the order:
     1. `PitchShift` shifts the partner's voice for the listener (`pitch <offset>`). It's first, so the AGC levels the voice as it's heard, which makes up for upward shifts coming out quieter when the AGC is on. While off it passes the audio through untouched.
     2. `AdaptiveAgc` levels the partner's voice (`agc <level>`). It's before the mixer, so it levels only the voice. It also gets PTT's silence, which holds its gain, so it isn't reset after PTT.
@@ -114,10 +124,10 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - Automatic negotiation is off, because creating the channel would otherwise send the offer before everything is set up. `initialize_webrtc()` sends it last.
   - `PeerConnection` objects are reused for the user's next call, but the channel isn't. It gets its own copies of the callbacks, so a late event can't reach the next call.
   - `send_control_message()` must run on the io executor. It drops the message if the channel isn't open.
-- `STTHandler` (`src/api/STTHandler.hpp`) turns PTT clips into transcripts, for several users at the same time. It loads the grammar once, builds `kNumWorkers` workers at startup and runs them through one `STTQueue`. `transcribe_async()` is the only way in, so no clip skips the queue.
-  - `STTWorker` (`src/api/STTWorker.hpp`) transcribes one clip at a time: noise suppression, then Whisper with its VAD. It isn't thread-safe. Each worker has its own Whisper context, so each one adds a full copy of the model to memory. Workers share only the grammar, which is only read.
+- `STTHandler` (`src/stt/STTHandler.hpp`) turns PTT clips into transcripts, for several users at the same time. It loads the grammar once, builds `kNumWorkers` workers at startup and runs them through one `STTQueue`. `transcribe_async()` is the only way in, so no clip skips the queue.
+  - `STTWorker` (`src/stt/STTWorker.hpp`) transcribes one clip at a time: noise suppression, then Whisper with its VAD. It isn't thread-safe. Each worker has its own Whisper context, so each one adds a full copy of the model to memory. Workers share only the grammar, which is only read.
   - Keep `flash_attn` off in `STTWorker::create()`. With it on, leftovers from the previous clip can change a transcript, so one user's audio could make another user's command fail.
-  - `STTQueue` (`src/api/STTQueue.hpp`) shares the workers between sessions, with one thread per worker. Each session has its own queue, and the sessions wait in one line. After each clip, a session with more waiting goes to the back of the line, so nobody holds up the others.
+  - `STTQueue` (`src/stt/STTQueue.hpp`) shares the workers between sessions, with one thread per worker. Each session has its own queue, and the sessions wait in one line. After each clip, a session with more waiting goes to the back of the line, so nobody holds up the others.
   - Only one clip per session is transcribed at a time, and the next one waits until the previous callback returns. That keeps a user's commands in order, so callbacks must hand their work over quickly, like `Coordinator` does by posting to the io executor.
   - Don't replace the queue with a `boost::asio::strand` per session. A strand keeps the order, but runs its whole backlog before giving the thread back.
   - A session can have up to `kMaxWaitingClips` waiting. A clip over that is refused right away with `kTooManyWaiting`, which the user gets as an error `stt_result`. The waiting clips are never dropped, since skipping a command would change the user's final effects.

@@ -2,9 +2,9 @@
 
 #include "CallPipeline.hpp"
 #include "commands/CommandRouter.hpp"
-#include "PeerConnection.hpp"
+#include "webrtc/PeerConnection.hpp"
 #include "PTTHandler.hpp"
-#include "STTHandler.hpp"
+#include "stt/STTHandler.hpp"
 
 #include <expected>
 #include <optional>

@@ -1,4 +1,4 @@
-#include "api/Bridge.hpp"
+#include "call/Bridge.hpp"
 #include "commands/CommandRouter.hpp"
 
 #include <catch2/catch_test_macros.hpp>

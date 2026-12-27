@@ -2,8 +2,8 @@
 
 #include "WebsocketSession.hpp"
 #include "WebsocketManager.hpp"
-#include "PeerConnectionManager.hpp"
-#include "BridgeManager.hpp"
+#include "webrtc/PeerConnectionManager.hpp"
+#include "call/BridgeManager.hpp"
 #include "HttpRouter.hpp"
 
 #include <functional>

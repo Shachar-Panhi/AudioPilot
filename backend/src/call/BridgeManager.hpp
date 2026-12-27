@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Bridge.hpp"
-#include "STTHandler.hpp"
+#include "stt/STTHandler.hpp"
 
 #include <expected>
 #include <optional>
