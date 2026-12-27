@@ -9,11 +9,15 @@ export const SdpPacketSchema = z.object({
   sdp: z.string(),
 });
 
+export type SdpPacket = z.infer<typeof SdpPacketSchema>;
+
 export const IcePacketSchema = z.object({
   session_id: z.string(),
   candidate: z.string(),
   sdpMid: z.string().nullable().optional(),
 });
+
+export type IcePacket = z.infer<typeof IcePacketSchema>;
 
 export const ApiRequestPacketSchema = z.object({
   action: z.string(),
@@ -60,3 +64,5 @@ export interface LogMessage {
   text: string;
   type: MessageType;
 }
+
+export type AppendLog = (text: string, type: MessageType) => void;

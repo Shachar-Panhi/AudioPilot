@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import type { AppendLog, PttPacket } from '../../../types';
+import { PTT_RELEASE_TAIL_MS } from '../constants';
+
+export const usePushToTalk = (
+  isInCallRef: RefObject<boolean>,
+  sendPacket: (packet: PttPacket) => boolean,
+  appendLog: AppendLog
+) => {
+  const [isPttActive, setIsPttActive] = useState<boolean>(false);
+  const pttActiveRef = useRef<boolean>(false);
+  const stopTimerRef = useRef<number | null>(null);
+
+  const clearStopTimer = useCallback(() => {
+    if (stopTimerRef.current !== null) {
+      window.clearTimeout(stopTimerRef.current);
+      stopTimerRef.current = null;
+    }
+  }, []);
+
+  const resetPtt = useCallback(() => {
+    clearStopTimer();
+    pttActiveRef.current = false;
+    setIsPttActive(false);
+  }, [clearStopTimer]);
+
+  const sendPtt = useCallback((active: boolean) => {
+    if (!sendPacket({ type: 'ptt', active })) {
+      appendLog(`PTT ${active ? 'start' : 'stop'} failed: the control channel isn't open.`, 'system');
+      if (active) resetPtt();
+      return;
+    }
+    appendLog(
+      active ? 'PTT activated - audio is being buffered.' : 'PTT released - buffered audio sent.',
+      'system'
+    );
+  }, [sendPacket, appendLog, resetPtt]);
+
+  const setPtt = useCallback((active: boolean) => {
+    if (!isInCallRef.current || pttActiveRef.current === active) return;
+
+    pttActiveRef.current = active;
+    setIsPttActive(active);
+
+    if (active) {
+      // pressed again while the previous release is still in its tail: the server is still recording, so just carry on
+      if (stopTimerRef.current !== null) {
+        clearStopTimer();
+        return;
+      }
+      sendPtt(true);
+      return;
+    }
+
+    stopTimerRef.current = window.setTimeout(() => {
+      stopTimerRef.current = null;
+      sendPtt(false);
+    }, PTT_RELEASE_TAIL_MS);
+  }, [isInCallRef, sendPtt, clearStopTimer]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.ctrlKey && e.code === 'Space') {
+        e.preventDefault();
+        setPtt(true);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.key === 'Control') {
+        setPtt(false);
+      }
+    };
+
+    // the keyup goes to another window, so PTT would stay on
+    const handleBlur = () => setPtt(false);
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, [setPtt]);
+
+  return { isPttActive, resetPtt };
+};

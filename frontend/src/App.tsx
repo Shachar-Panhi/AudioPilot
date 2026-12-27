@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useWebRTC } from './hooks/useWebRTC';
+import { useCallSession } from './features/call/useCallSession';
 import { MessageList } from './components/MessageList';
 import type { EffectState } from './types';
 
@@ -14,7 +14,7 @@ const describeEffects = ({ agc, pitch, mixing }: EffectState): string => {
 };
 
 export default function App() {
-  const { messages, isConnected, sessionId, isInCall, isPttActive, effects, connectToServer, stopCall, connectToPeer } = useWebRTC('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const { messages, isConnected, sessionId, isInCall, isPttActive, effects, connectToServer, stopCall, connectToPeer } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
   const [targetId, setTargetId] = useState('');
   const [hasCopied, setHasCopied] = useState(false);
 
