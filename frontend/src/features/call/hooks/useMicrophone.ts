@@ -5,13 +5,14 @@ const stopTracks = (stream: MediaStream) => stream.getTracks().forEach((track) =
 
 export const useMicrophone = () => {
   const streamRef = useRef<MediaStream | null>(null);
-  const isWantedRef = useRef<boolean>(false);
+  const requestIdRef = useRef<number>(0);
 
   // null if the mic was released while the user was still being asked for access
   const acquireMic = useCallback(async (): Promise<MediaStream | null> => {
-    isWantedRef.current = true;
+    const requestId = ++requestIdRef.current;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
-    if (!isWantedRef.current) {
+    // a number, not a flag: the next call may already be asking for the mic too
+    if (requestId !== requestIdRef.current) {
       stopTracks(stream);
       return null;
     }
@@ -20,7 +21,7 @@ export const useMicrophone = () => {
   }, []);
 
   const releaseMic = useCallback(() => {
-    isWantedRef.current = false;
+    requestIdRef.current++;
     if (streamRef.current) {
       stopTracks(streamRef.current);
       streamRef.current = null;

@@ -71,11 +71,13 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     };
   }, [closeSignaling, cleanupCall]);
 
-  // called on the match and again on the offer, which has to wait for the mic
-  const initCall = useCallback(async () => {
-    if (peerRef.current) {
+  // called on the match and again on the offer, which has to wait for the mic. the call may have ended by the
+  // time it returns, so compare the result with peerRef
+  const initCall = useCallback(async (): Promise<PeerConnection> => {
+    const currentPeer = peerRef.current;
+    if (currentPeer) {
       await micPromiseRef.current;
-      return;
+      return currentPeer;
     }
 
     const peer = createPeerConnection({
@@ -98,9 +100,11 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
       peer.addStream(stream);
       appendLog('Microphone access granted.', 'system');
     }).catch((err) => {
+      if (peerRef.current !== peer) return;
       appendLog(`Failed to access microphone: ${err}`, 'system');
     });
     await micPromiseRef.current;
+    return peer;
   }, [appendLog, sendSignal, acquireMic, attachControlChannel]);
 
   const handleMatch = useCallback(async (status: string) => {
@@ -112,14 +116,17 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
 
   const handleOffer = useCallback(async (offerSdp: string) => {
     appendLog('Received WebRTC offer, generating answer...', 'system');
-    await initCall();
+    const peer = await initCall();
+    if (peerRef.current !== peer) return;
 
-    if (!peerRef.current) {
-      appendLog('PeerConnection not available to handle offer.', 'system');
-      return;
+    try {
+      const sdp = await peer.acceptOffer(offerSdp);
+      if (peerRef.current !== peer) return;
+      sendSignal({ session_id: sessionIdRef.current, sdp });
+    } catch (err) {
+      // hanging up closes the connection, which makes this fail too
+      if (peerRef.current === peer) throw err;
     }
-    const sdp = await peerRef.current.acceptOffer(offerSdp);
-    sendSignal({ session_id: sessionIdRef.current, sdp });
   }, [appendLog, initCall, sendSignal]);
 
   const connectToServer = useCallback(() => {
@@ -139,12 +146,14 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
         await peerRef.current?.addIceCandidate(candidate);
       },
       onClose: () => {
+        sessionIdRef.current = '';
         setSessionId('');
         cleanupCall();
       },
     });
   }, [openSignaling, appendLog, cleanupCall, handleMatch, handleOffer]);
 
+  // no cleanup if it fails: a refused call never started, and someone else's call may have connected meanwhile
   const connectToPeer = useCallback(async (targetId: string) => {
     if (!isInCall && sessionIdRef.current) {
       appendLog(`Dialing session ID: ${targetId}...`, 'sent');
@@ -153,16 +162,15 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
         
         if (status !== 'success') {
           appendLog(`Call failed: ${status || 'unknown error'}`, 'system');
-          cleanupCall();
         }
       } catch (err: unknown) {
         appendLog(`Call request failed: ${describeHttpError(err)}`, 'system');
-        cleanupCall();
       }
     }
-  }, [isInCall, apiUrl, appendLog, cleanupCall]);
+  }, [isInCall, apiUrl, appendLog]);
 
   const stopCall = useCallback(async () => {
+    const endedPeer = peerRef.current;
     if (sessionIdRef.current) {
       try {
         await requestEndCall(apiUrl, sessionIdRef.current);
@@ -170,6 +178,8 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
         appendLog(`Failed to send end call request: ${describeHttpError(err)}`, 'system');
       }
     }
+    // the server also ends the call over the WebSocket, so a new one may have started already
+    if (peerRef.current && peerRef.current !== endedPeer) return;
     cleanupCall();
     appendLog('Microphone access released and call ended.', 'system');
   }, [apiUrl, appendLog, cleanupCall]);
