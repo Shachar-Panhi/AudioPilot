@@ -23,7 +23,7 @@ To try a change by hand, open two tabs, press **Connect to Server** in both, pas
 
 | File | Role |
 |---|---|
-| `src/hooks/useWebRTC.ts` | All connection logic: WebSocket signaling, `RTCPeerConnection`, mic capture, HTTP calls, PTT, the message log. |
+| `src/hooks/useWebRTC.ts` | All connection logic: WebSocket signaling, `RTCPeerConnection`, the control channel, mic capture, HTTP calls, PTT, the message log. |
 | `src/App.tsx` | UI and layout. Passes the hardcoded backend URLs into `useWebRTC`. |
 | `src/components/MessageList.tsx` | The log view. Colours each entry by its `MessageType`. |
 | `src/types/index.ts` | zod schemas for every packet, plus the `LogMessage` types. |
@@ -35,29 +35,32 @@ Leftovers from the Vite template, safe to ignore: `src/App.css` (empty, not impo
 
 The protocol is defined in `src/types/index.ts`, which must match `backend/src/api/types.hpp` field for field. Change both together.
 
-| Direction | Channel | Payload |
+| Direction | Transport | Payload |
 |---|---|---|
-| server → client | WebSocket | `{session_id}` on connect, SDP offer, ICE candidates, `api_response` (`action`: `match` / `disconnect`), `stt_result`, `effects_update` |
+| server → client | WebSocket | `{session_id}` on connect, SDP offer, ICE candidates, `api_response` (`action`: `match` / `disconnect`) |
+| server → client | control channel | `stt_result`, `effects_update` |
 | client → server | WebSocket | SDP answer, ICE candidates (both include `session_id`) |
-| client → server | HTTP POST | `/api/call` `{session_id, target_session_id}`, `/api/end_call` `{session_id}`, `/api/ptt` `{session_id, active}` |
+| client → server | control channel | `ptt` (`active`: pressed or released) |
+| client → server | HTTP POST | `/api/call` `{session_id, target_session_id}`, `/api/end_call` `{session_id}` |
 
 HTTP replies hold a `status` field, and `'success'` means it worked.
 
 ### Matching incoming packets
 
-`ws.onmessage` tries each zod schema in turn and stops at the first match. **The order matters**: zod drops unknown keys, so `ConnectionPacketSchema` (`{session_id}`) would also match an SDP or ICE packet. It has to stay last.
+`ws.onmessage` tries each zod schema in turn and stops at the first match. **The order matters**: zod drops unknown keys, so `ConnectionPacketSchema` (`{session_id}`) would also match an SDP or ICE packet. It has to stay last. Control channel messages go through `handleControlMessage` instead.
 
 When adding a packet type:
 - give it a `type: z.literal('...')` field, like `stt_result`
-- check it before the SDP, ICE and connection checks
+- send it over the control channel if it belongs to a call. On the WebSocket, check it before the SDP, ICE and connection checks
 - add the matching struct on the backend
 - use `.nullable()` for a field that can be empty: the backend writes an empty `std::optional` as `null`, never leaves it out
 
-`effects_update` is the user's full effect state (`null` means off), sent at the start of a call and after each of their commands. `useWebRTC` keeps it in `effects` for the UI, and logs its `error`, if any, like other errors.
+`effects_update` is the user's full effect state (`null` means off), sent when the control channel opens and after each of their commands. `useWebRTC` keeps it in `effects` for the UI, and logs its `error`, if any, like other errors.
 
 ## WebRTC details
 
 - **The backend sends the offer and the browser answers.** The browser never creates an offer.
+- The backend creates the control channel too, and the browser gets it through `pc.ondatachannel`. It opens a moment after the call starts, so check its `readyState` before sending. `isInCall` isn't enough.
 - `initCall()` is idempotent. It's called on `match` and again when the offer arrives, and it waits for the mic before adding tracks.
 - ICE candidates that arrive before `setRemoteDescription` go into `iceCandidateQueueRef` and are added after it. Keep that order.
 - **The SDP answer is rewritten on purpose** to pin the Opus settings: frame size, bitrate, channels, sample rate, CBR and DTX. The sender's `maxBitrate` is capped as well. The backend's Opus decoding (`OpusTranscoder`) and PTT packet handling depend on these settings, so change both sides together.
@@ -66,13 +69,13 @@ When adding a packet type:
 ## PTT
 
 - Hold **Ctrl+Space** to start. Releasing either key stops it. `e.repeat` is ignored.
-- On release, the stop request is delayed by `PTT_RELEASE_TAIL_MS` so the end of the last word reaches the server. Pressing again inside that window cancels the stop and keeps the same recording going.
-- If `/api/ptt` fails on start, PTT is turned back off in the UI.
+- On release, the stop message is delayed by `PTT_RELEASE_TAIL_MS` so the end of the last word reaches the server. Pressing again inside that window cancels the stop and keeps the same recording going.
+- PTT messages go over the control channel, and the backend doesn't confirm them. If the channel isn't open on start, PTT is turned back off in the UI.
 
 ## Code conventions
 
 - **Long-lived state lives in `useWebRTC`.** Components get state and actions from the hook and keep only local UI state (input text, the "Copied" flag).
-- **Every value an async handler reads must also be kept in a ref** (`sessionIdRef`, `isInCallRef`, `pttActiveRef`, …), because WebSocket and timer callbacks would otherwise see stale state. When adding such state, update the ref and the `useState` together.
+- **Every value an async handler reads must also be kept in a ref** (`sessionIdRef`, `isInCallRef`, `pttActiveRef`, …), because WebSocket, control channel and timer callbacks would otherwise see stale state. When adding such state, update the ref and the `useState` together.
 - Wrap functions the hook returns or uses in `useCallback` with complete dependency lists. React Compiler isn't enabled, so nothing memoises for you.
 - Guard `setState` after `await` with `isMountedRef`. Before closing the WebSocket, set its `on*` handlers to `null`, as `connectToServer` and the unmount cleanup do.
 - Show results to the user with `appendLog(text, type)`. Use `'sent'` for the user's actions, `'received'` for what the partner or server produced (like a recognised command), and `'system'` for status and errors. Errors are logged, never thrown, and never shown with `alert`.
