@@ -4,15 +4,15 @@ import {
   SdpPacketSchema, 
   IcePacketSchema, 
   ApiResponsePacketSchema,
-  SttResultPacketSchema,
-  EffectsUpdatePacketSchema,
   type EffectState,
-  type PttPacket,
   type LogMessage, 
   type MessageType 
 } from '../../types';
 import { describeHttpError, requestCall, requestEndCall } from './api/callApi';
-import { MAX_BITRATE, MIC_CONSTRAINTS, PTT_RELEASE_TAIL_MS } from './constants';
+import { MAX_BITRATE } from './constants';
+import { useControlChannel } from './hooks/useControlChannel';
+import { useMicrophone } from './hooks/useMicrophone';
+import { usePushToTalk } from './hooks/usePushToTalk';
 import { applyOpusSettings } from './webrtc/opusSdp';
 
 const NO_EFFECTS: EffectState = { agc: null, pitch: null, mixing: null };
@@ -22,22 +22,17 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [sessionId, setSessionId] = useState<string>('');
   const [isInCall, setIsInCall] = useState<boolean>(false);
-  const [isPttActive, setIsPttActive] = useState<boolean>(false);
   const [effects, setEffects] = useState<EffectState>(NO_EFFECTS);
   
   const isMountedRef = useRef<boolean>(true);
   const wsRef = useRef<WebSocket | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
-  const controlChannelRef = useRef<RTCDataChannel | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const micPromiseRef = useRef<Promise<void> | null>(null);
   const messageIdRef = useRef<number>(0);
   const sessionIdRef = useRef<string>('');
   const iceCandidateQueueRef = useRef<RTCIceCandidateInit[]>([]);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
-  const pttActiveRef = useRef<boolean>(false);
   const isInCallRef = useRef<boolean>(false);
-  const pttStopTimerRef = useRef<number | null>(null);
 
   const appendLog = useCallback((text: string, type: MessageType) => {
     if (!isMountedRef.current) return;
@@ -47,18 +42,13 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     ]);
   }, []);
 
+  const { acquireMic, releaseMic } = useMicrophone();
+  const { attachControlChannel, detachControlChannel, sendControlPacket } = useControlChannel(appendLog, setEffects);
+  const { isPttActive, resetPtt } = usePushToTalk(isInCallRef, sendControlPacket, appendLog);
+
   const cleanupCall = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    if (controlChannelRef.current) {
-      // closed along with the peer connection below
-      controlChannelRef.current.onopen = null;
-      controlChannelRef.current.onmessage = null;
-      controlChannelRef.current.onclose = null;
-      controlChannelRef.current = null;
-    }
+    releaseMic();
+    detachControlChannel();
     if (pcRef.current) {
       pcRef.current.close();
       pcRef.current = null;
@@ -68,88 +58,13 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     }
     micPromiseRef.current = null;
     iceCandidateQueueRef.current = [];
-    if (pttStopTimerRef.current !== null) {
-      window.clearTimeout(pttStopTimerRef.current);
-      pttStopTimerRef.current = null;
-    }
-    pttActiveRef.current = false;
+    resetPtt();
     if (isMountedRef.current) {
       setIsInCall(false);
-      setIsPttActive(false);
       setEffects(NO_EFFECTS);
       isInCallRef.current = false;
     }
-  }, []);
-
-  const sendPtt = useCallback((active: boolean) => {
-    const channel = controlChannelRef.current;
-    // the channel opens a moment after the call starts
-    if (channel?.readyState !== 'open') {
-      appendLog(`PTT ${active ? 'start' : 'stop'} failed: the control channel isn't open.`, 'system');
-
-      if (active) {
-        pttActiveRef.current = false;
-        setIsPttActive(false);
-      }
-      return;
-    }
-
-    const packet: PttPacket = { type: 'ptt', active };
-    channel.send(JSON.stringify(packet));
-    appendLog(
-      active ? 'PTT activated - audio is being buffered.' : 'PTT released - buffered audio sent.',
-      'system'
-    );
-  }, [appendLog]);
-
-  const setPtt = useCallback((active: boolean) => {
-    if (!sessionIdRef.current || !isInCallRef.current || pttActiveRef.current === active) {
-      return;
-    }
-
-    pttActiveRef.current = active;
-    setIsPttActive(active);
-
-    if (active) {
-      // pressed again while the previous release is still in its tail: the server is still recording, so just carry on
-      if (pttStopTimerRef.current !== null) {
-        window.clearTimeout(pttStopTimerRef.current);
-        pttStopTimerRef.current = null;
-        return;
-      }
-      sendPtt(true);
-      return;
-    }
-
-    pttStopTimerRef.current = window.setTimeout(() => {
-      pttStopTimerRef.current = null;
-      sendPtt(false);
-    }, PTT_RELEASE_TAIL_MS);
-  }, [sendPtt]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (e.ctrlKey && e.code === 'Space') {
-        e.preventDefault();
-        setPtt(true);
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space' || e.key === 'Control') {
-        setPtt(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, [setPtt]);
+  }, [releaseMic, detachControlChannel, resetPtt]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -173,36 +88,6 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
       cleanupCall();
     };
   }, [cleanupCall]);
-
-  const handleControlMessage = useCallback((data: string) => {
-    try {
-      const rawPacket = JSON.parse(data);
-
-      const sttParsed = SttResultPacketSchema.safeParse(rawPacket);
-      if (sttParsed.success) {
-        const { status, text, command } = sttParsed.data;
-        if (status === 'error') {
-          appendLog(`Voice command failed: ${text}`, 'system');
-        } else if (command) {
-          appendLog(`Voice command: ${command} (heard "${text}")`, 'received');
-        } else {
-          appendLog(text ? `Didn't catch a command (heard "${text}"). Please repeat.` : 'Voice command: no speech detected.', 'system');
-        }
-        return;
-      }
-
-      const effectsParsed = EffectsUpdatePacketSchema.safeParse(rawPacket);
-      if (effectsParsed.success) {
-        const { agc, pitch, mixing, error } = effectsParsed.data;
-        setEffects({ agc, pitch, mixing });
-        if (error) {
-          appendLog(`Couldn't apply the command: ${error}`, 'system');
-        }
-      }
-    } catch (err) {
-      appendLog(`Error processing control message: ${err}`, 'system');
-    }
-  }, [appendLog]);
 
   const initCall = useCallback(async () => {
     if (pcRef.current) {
@@ -238,25 +123,11 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     };
 
     // the server creates the control channel, since it's the one sending the offer
-    pc.ondatachannel = ({ channel }) => {
-      controlChannelRef.current = channel;
-      channel.onopen = () => {
-        appendLog('Control channel open.', 'system');
-      };
-      channel.onmessage = (event) => handleControlMessage(event.data);
-      channel.onclose = () => {
-        controlChannelRef.current = null;
-        appendLog('Control channel closed.', 'system');
-      };
-    };
+    pc.ondatachannel = ({ channel }) => attachControlChannel(channel);
 
     appendLog('Requesting microphone access...', 'system');
-    const micPromise = navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS }).then(stream => {
-      if (!pcRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      streamRef.current = stream;
+    const micPromise = acquireMic().then(stream => {
+      if (!stream) return;
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       appendLog('Microphone access granted.', 'system');
     }).catch(err => {
@@ -265,7 +136,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
 
     micPromiseRef.current = micPromise;
     await micPromise;
-  }, [appendLog, handleControlMessage]);
+  }, [appendLog, acquireMic, attachControlChannel]);
 
   const connectToServer = useCallback(() => {
     if (wsRef.current) {

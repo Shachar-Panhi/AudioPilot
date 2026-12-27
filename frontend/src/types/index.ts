@@ -60,3 +60,5 @@ export interface LogMessage {
   text: string;
   type: MessageType;
 }
+
+export type AppendLog = (text: string, type: MessageType) => void;
