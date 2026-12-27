@@ -15,11 +15,11 @@
 #include <utility>
 #include <vector>
 
-using CAM::API::NoiseSuppressor;
-using CAM::DSP::rms;
+using CAM::Audio::NoiseSuppressor;
+using CAM::Audio::rms;
 
 namespace {
-    constexpr size_t kSampleRate = CAM::API::OpusTranscoder::kSampleRate;
+    constexpr size_t kSampleRate = CAM::Audio::OpusTranscoder::kSampleRate;
     constexpr size_t kClipSamples = kSampleRate;          // 1s
     constexpr size_t kReferenceSamples = kSampleRate / 2; // 0.5s
     constexpr float kNoiseAmplitude = 0.05F;
@@ -58,7 +58,7 @@ namespace {
 
     // RMS of every full 20ms frame
     std::vector<float> frame_levels(std::span<const float> samples) {
-        constexpr auto kFrameSize = static_cast<size_t>(CAM::API::OpusTranscoder::kFrameSize);
+        constexpr auto kFrameSize = static_cast<size_t>(CAM::Audio::OpusTranscoder::kFrameSize);
         std::vector<float> levels;
         for (size_t start = 0; start + kFrameSize <= samples.size(); start += kFrameSize) {
             levels.push_back(rms(samples.subspan(start, kFrameSize)));

@@ -10,7 +10,7 @@
 
 #include <kiss_fftr.h>
 
-namespace CAM::API {
+namespace CAM::Audio {
 
     // Removes steady background noise (hum, hiss, fans) from a complete PTT clip (16kHz mono).
     //

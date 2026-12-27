@@ -33,9 +33,9 @@ using CAM::API::CommandParser;
 using CAM::API::SetAgc;
 using CAM::API::SetMixing;
 using CAM::API::SetPitch;
-using CAM::API::OpusTranscoder;
+using CAM::Audio::OpusTranscoder;
 using CAM::API::PeerConnection;
-using CAM::DSP::rms;
+using CAM::Audio::rms;
 
 namespace {
     using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
@@ -362,7 +362,7 @@ namespace {
             FAIL(clip.error());
         }
         clip->resize(clip->size() - (clip->size() % kFrameSize));
-        const float factor = peak / CAM::DSP::peak(*clip);
+        const float factor = peak / CAM::Audio::peak(*clip);
         std::ranges::transform(*clip, clip->begin(), [factor](float sample) { return sample * factor; });
         return std::move(*clip);
     }

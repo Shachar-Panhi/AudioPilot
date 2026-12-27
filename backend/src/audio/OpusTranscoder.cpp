@@ -6,7 +6,7 @@
 #include <spdlog/spdlog.h>
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::Audio {
     OpusTranscoder::OpusTranscoder(EncoderHandle encoder, DecoderHandle decoder) noexcept
         : encoder_(std::move(encoder)), decoder_(std::move(decoder)) {}
 

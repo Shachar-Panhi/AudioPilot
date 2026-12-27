@@ -10,7 +10,7 @@
 
 #include <opus.h>
 
-namespace CAM::API {
+namespace CAM::Audio {
     class OpusTranscoder {
     public:
         // the unique_ptrs manage cleanup automatically and prevent memory leaks. 

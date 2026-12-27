@@ -10,7 +10,8 @@
 
 namespace CAM::API {
 
-    STTWorker::STTWorker(ContextHandle context, std::string vad_model_path, std::optional<NoiseSuppressor> noise_suppressor,
+    STTWorker::STTWorker(ContextHandle context, std::string vad_model_path,
+                         std::optional<Audio::NoiseSuppressor> noise_suppressor,
                          std::shared_ptr<const CommandGrammar> grammar)
         : context_(std::move(context)),
           vad_model_path_(std::move(vad_model_path)),
@@ -44,9 +45,9 @@ namespace CAM::API {
                 std::format("Failed to initialize Whisper context from: {}", path_str));
         }
 
-        std::optional<NoiseSuppressor> noise_suppressor;
+        std::optional<Audio::NoiseSuppressor> noise_suppressor;
         if (enable_noise_suppression) {
-            auto created = NoiseSuppressor::create();
+            auto created = Audio::NoiseSuppressor::create();
             if (!created) {
                 return std::unexpected(created.error());
             }

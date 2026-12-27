@@ -69,7 +69,8 @@ namespace CAM::API {
     private:
         using ContextHandle = std::unique_ptr<whisper_context, decltype(&whisper_free)>;
 
-        STTWorker(ContextHandle context, std::string vad_model_path, std::optional<NoiseSuppressor> noise_suppressor,
+        STTWorker(ContextHandle context, std::string vad_model_path,
+                  std::optional<Audio::NoiseSuppressor> noise_suppressor,
                   std::shared_ptr<const CommandGrammar> grammar);
 
         whisper_full_params make_params(size_t num_samples) const;
@@ -78,7 +79,7 @@ namespace CAM::API {
         ContextHandle context_;
         std::string vad_model_path_;
         std::string initial_prompt_ = CommandParser::whisper_prompt();
-        std::optional<NoiseSuppressor> noise_suppressor_;
+        std::optional<Audio::NoiseSuppressor> noise_suppressor_;
         std::shared_ptr<const CommandGrammar> grammar_; // null when disabled
         int n_threads_;
     };

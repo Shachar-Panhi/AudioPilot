@@ -15,8 +15,8 @@
 #include <utility>
 #include <vector>
 
-using CAM::API::OpusTranscoder;
-using CAM::DSP::rms;
+using CAM::Audio::OpusTranscoder;
+using CAM::Audio::rms;
 
 namespace {
     using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;

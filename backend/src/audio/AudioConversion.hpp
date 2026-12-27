@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace CAM::DSP {
+namespace CAM::Audio {
 
     // a downmix that's this much quieter than its channels means they cancel out (one is roughly the other upside
     // down), so the sound would be lost. averaging normal stereo loses at most ~3dB.
@@ -24,4 +24,4 @@ namespace CAM::DSP {
     [[nodiscard]] std::expected<std::vector<float>, std::string>
     resample(std::span<const float> mono, std::uint32_t from_rate, std::uint32_t to_rate);
 
-} // namespace CAM::DSP
+} // namespace CAM::Audio

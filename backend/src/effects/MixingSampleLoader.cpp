@@ -29,15 +29,15 @@ namespace CAM::DSP {
 
             std::vector<float> mono = std::move(audio.samples_);
             if (audio.channels_ == kStereoChannels) {
-                auto mixed = stereo_to_mono(mono);
+                auto mixed = Audio::stereo_to_mono(mono);
                 if (!mixed) {
                     return std::unexpected(std::format("load_mixing_sample: {}: {}", path.string(), mixed.error()));
                 }
                 mono = std::move(*mixed);
             }
 
-            if (std::cmp_not_equal(audio.sample_rate_, API::OpusTranscoder::kSampleRate)) {
-                auto resampled = resample(mono, audio.sample_rate_, API::OpusTranscoder::kSampleRate);
+            if (std::cmp_not_equal(audio.sample_rate_, Audio::OpusTranscoder::kSampleRate)) {
+                auto resampled = Audio::resample(mono, audio.sample_rate_, Audio::OpusTranscoder::kSampleRate);
                 if (!resampled) {
                     return std::unexpected(
                         std::format("load_mixing_sample: {}: {}", path.string(), resampled.error()));
@@ -92,11 +92,11 @@ namespace CAM::DSP {
         if (!audio) {
             return std::unexpected(std::move(audio.error()));
         }
-        if (std::cmp_not_equal(audio->channels_, API::OpusTranscoder::kChannels) ||
-            std::cmp_not_equal(audio->sample_rate_, API::OpusTranscoder::kSampleRate)) {
+        if (std::cmp_not_equal(audio->channels_, Audio::OpusTranscoder::kChannels) ||
+            std::cmp_not_equal(audio->sample_rate_, Audio::OpusTranscoder::kSampleRate)) {
             return std::unexpected(std::format("read_call_wav: {} has {} channel(s) at {}Hz, but calls are {} at {}Hz",
                                                path.string(), audio->channels_, audio->sample_rate_,
-                                               API::OpusTranscoder::kChannels, API::OpusTranscoder::kSampleRate));
+                                               Audio::OpusTranscoder::kChannels, Audio::OpusTranscoder::kSampleRate));
         }
         return std::move(audio->samples_);
     }

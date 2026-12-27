@@ -21,12 +21,12 @@
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
+using CAM::Audio::rms;
 using CAM::DSP::PitchShift;
-using CAM::DSP::rms;
 
 namespace {
-    constexpr auto kFrameSize = static_cast<size_t>(CAM::API::OpusTranscoder::kFrameSize);
-    constexpr auto kSampleRate = static_cast<float>(CAM::API::OpusTranscoder::kSampleRate);
+    constexpr auto kFrameSize = static_cast<size_t>(CAM::Audio::OpusTranscoder::kFrameSize);
+    constexpr auto kSampleRate = static_cast<float>(CAM::Audio::OpusTranscoder::kSampleRate);
 
     // a typical speaking pitch, low enough that its harmonics are close together, which is the harder case
     constexpr float kVoiceHz = 120.0F;
@@ -99,7 +99,7 @@ namespace {
                 previous = sample;
             }
         }
-        const float loudest = CAM::DSP::peak(voice);
+        const float loudest = CAM::Audio::peak(voice);
         std::ranges::transform(voice, voice.begin(), [loudest](float sample) { return 0.5F * sample / loudest; });
         return voice;
     }

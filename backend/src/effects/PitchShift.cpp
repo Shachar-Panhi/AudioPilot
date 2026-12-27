@@ -16,7 +16,7 @@ namespace CAM::DSP {
 
     namespace {
         constexpr float kMsPerSecond = 1000.0F;
-        constexpr float kSamplesPerMs = static_cast<float>(API::OpusTranscoder::kSampleRate) / kMsPerSecond;
+        constexpr float kSamplesPerMs = static_cast<float>(Audio::OpusTranscoder::kSampleRate) / kMsPerSecond;
 
         int to_samples(float milliseconds) {
             return static_cast<int>(std::lround(milliseconds * kSamplesPerMs));
@@ -42,7 +42,7 @@ namespace CAM::DSP {
 
         // configure() allocates everything the stretcher needs, so process() doesn't
         auto stretcher = std::make_unique<Stretcher>();
-        stretcher->stretch_.configure(API::OpusTranscoder::kChannels, to_samples(kBlockMs), to_samples(kIntervalMs));
+        stretcher->stretch_.configure(Audio::OpusTranscoder::kChannels, to_samples(kBlockMs), to_samples(kIntervalMs));
         // formants follow the pitch unless compensated for, which is what makes a chipmunk voice
         stretcher->stretch_.setFormantFactor(1.0F, true);
         return std::unique_ptr<PitchShift>(new PitchShift(std::move(stretcher), settings.semitones_));
@@ -51,7 +51,7 @@ namespace CAM::DSP {
     PitchShift::PitchShift(std::unique_ptr<Stretcher> stretcher, int semitones)
         : stretcher_(std::move(stretcher)),
           latency_samples_(stretcher_->stretch_.inputLatency() + stretcher_->stretch_.outputLatency()),
-          shifted_(API::OpusTranscoder::kFrameSize), semitones_(semitones) {
+          shifted_(Audio::OpusTranscoder::kFrameSize), semitones_(semitones) {
         restart();
     }
 

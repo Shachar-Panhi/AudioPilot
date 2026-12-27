@@ -6,7 +6,7 @@
 
 #include <samplerate.h>
 
-namespace CAM::DSP {
+namespace CAM::Audio {
 
     namespace {
         constexpr size_t kStereoChannels = 2;
@@ -79,4 +79,4 @@ namespace CAM::DSP {
         return resampled;
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Audio

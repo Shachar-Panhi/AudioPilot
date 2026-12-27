@@ -12,8 +12,9 @@
 
 namespace CAM::API {
 
-    CallPipeline::CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::PitchShift> pitch,
-                               std::unique_ptr<DSP::AdaptiveAgc> agc, std::unique_ptr<DSP::Mixer> mixer)
+    CallPipeline::CallPipeline(std::string session_id, Audio::OpusTranscoder transcoder,
+                               std::unique_ptr<DSP::PitchShift> pitch, std::unique_ptr<DSP::AdaptiveAgc> agc,
+                               std::unique_ptr<DSP::Mixer> mixer)
         : session_id_(std::move(session_id)), transcoder_(std::move(transcoder)), pitch_(std::move(pitch)),
           agc_(std::move(agc)), mixer_(std::move(mixer)),
           // the pitch shift first, so the AGC levels the voice as it's heard, which makes up for upward shifts coming
@@ -23,7 +24,7 @@ namespace CAM::API {
 
     std::expected<std::unique_ptr<CallPipeline>, std::string>
     CallPipeline::create(std::string session_id, std::shared_ptr<const DSP::MixingSamples> mixing_samples) {
-        auto transcoder = OpusTranscoder::create();
+        auto transcoder = Audio::OpusTranscoder::create();
         if (!transcoder) {
             return std::unexpected("CallPipeline: failed to create OpusTranscoder - " + transcoder.error());
         }
@@ -76,7 +77,7 @@ namespace CAM::API {
         // the sound plays only under the partner's audio, so silence stays silent and the sound waits where it was.
         // judged before the effects, since silence comes from the partner (PTT, or a muted mic), and the AGC's boost
         // held through a pause could lift it over the threshold
-        mixer_->set_paused(DSP::rms(frame) < kSilenceRms);
+        mixer_->set_paused(Audio::rms(frame) < kSilenceRms);
 
         for (DSP::Effect* effect : effects_) {
             effect->process(frame);

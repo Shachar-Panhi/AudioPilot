@@ -7,7 +7,7 @@
 #include <ranges>
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::Audio {
 
     namespace {
         // clips shorter than this many frames (~130ms) are too short to measure noise in, so they're left alone

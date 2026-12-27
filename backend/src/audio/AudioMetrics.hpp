@@ -4,7 +4,7 @@
 #include <cmath>
 #include <span>
 
-namespace CAM::DSP {
+namespace CAM::Audio {
 
     // root mean square: the average loudness of a block of samples, 0 for silence or an empty block.
     // sums in double so long blocks of quiet samples don't lose precision
@@ -36,4 +36,4 @@ namespace CAM::DSP {
         return kDbPerDecade * std::log10(amplitude);
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Audio

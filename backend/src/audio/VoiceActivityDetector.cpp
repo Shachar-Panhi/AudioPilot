@@ -4,14 +4,14 @@
 #include <limits>
 #include <utility>
 
-namespace CAM::DSP {
+namespace CAM::Audio {
 
     namespace {
         constexpr auto kInt16Max = static_cast<float>(std::numeric_limits<std::int16_t>::max());
 
         bool configure(Fvad* vad, VoiceActivityDetector::Mode mode) {
             return fvad_set_mode(vad, static_cast<int>(mode)) == 0 &&
-                   fvad_set_sample_rate(vad, API::OpusTranscoder::kSampleRate) == 0;
+                   fvad_set_sample_rate(vad, OpusTranscoder::kSampleRate) == 0;
         }
     } // namespace
 
@@ -49,4 +49,4 @@ namespace CAM::DSP {
         configure(handle_.get(), mode_);
     }
 
-} // namespace CAM::DSP
+} // namespace CAM::Audio

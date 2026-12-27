@@ -12,7 +12,7 @@
 
 #include "audio/OpusTranscoder.hpp"
 
-namespace CAM::DSP {
+namespace CAM::Audio {
 
     // tells whether a live call frame contains speech, using libfvad.
     // the VAD isn't an Effect, since it only classifies audio. effects like Agc own one to implement their adaptation.
@@ -30,7 +30,7 @@ namespace CAM::DSP {
         // for gating AGC, boosting noise mistaken for speech is worse than missing some quiet speech
         static constexpr Mode kDefaultMode = Mode::kAggressive;
 
-        static constexpr size_t kFrameSize = API::OpusTranscoder::kFrameSize;
+        static constexpr size_t kFrameSize = OpusTranscoder::kFrameSize;
 
         static std::expected<VoiceActivityDetector, std::string> create(Mode mode = kDefaultMode);
 
@@ -59,4 +59,4 @@ namespace CAM::DSP {
         std::array<std::int16_t, kFrameSize> pcm_{}; // libfvad takes int16. reused so no per-frame allocation
     };
 
-} // namespace CAM::DSP
+} // namespace CAM::Audio

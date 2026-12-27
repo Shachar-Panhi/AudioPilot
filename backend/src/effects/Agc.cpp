@@ -10,7 +10,7 @@ namespace CAM::DSP {
         : target_rms_(std::clamp(target_rms, kSilenceRms, 1.0F)) {}
 
     void Agc::process(std::span<float> frame) {
-        const float level = rms(frame);
+        const float level = Audio::rms(frame);
         if (level < kSilenceRms) {
             return;
         }

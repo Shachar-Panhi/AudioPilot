@@ -66,9 +66,9 @@ namespace CAM::API {
         [[nodiscard]] const std::string& session_id() const noexcept { return session_id_; }
 
     private:
-        using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
+        using Frame = std::array<float, Audio::OpusTranscoder::kDecodedPacketSize>;
 
-        CallPipeline(std::string session_id, OpusTranscoder transcoder, std::unique_ptr<DSP::PitchShift> pitch,
+        CallPipeline(std::string session_id, Audio::OpusTranscoder transcoder, std::unique_ptr<DSP::PitchShift> pitch,
                      std::unique_ptr<DSP::AdaptiveAgc> agc, std::unique_ptr<DSP::Mixer> mixer);
 
         Frame decode_voice(std::span<const uint8_t> payload, bool mute_voice);
@@ -78,7 +78,7 @@ namespace CAM::API {
         void reset_effects();
 
         std::string session_id_;
-        OpusTranscoder transcoder_; // its own, since Opus carries state from one packet to the next
+        Audio::OpusTranscoder transcoder_; // its own, since Opus carries state from one packet to the next
         bool was_muted_ = false;
 
         // owned as themselves, since the commands change them through their own setters while process() runs.

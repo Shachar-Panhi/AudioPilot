@@ -98,13 +98,13 @@ namespace CAM::DSP {
         [[nodiscard]] float strength() const noexcept { return strength_.load(std::memory_order_relaxed); }
 
     private:
-        AdaptiveAgc(VoiceActivityDetector vad, const Settings& settings) noexcept;
+        AdaptiveAgc(Audio::VoiceActivityDetector vad, const Settings& settings) noexcept;
 
         [[nodiscard]] bool is_speech(std::span<const float> frame, float level);
         void move_gain_toward(float desired);
         static void apply_gain(std::span<float> frame, float start_gain, float end_gain);
 
-        VoiceActivityDetector vad_;
+        Audio::VoiceActivityDetector vad_;
 
         // only touched by process()
         float gain_ = 1.0F;         // the gain adapted to the speech so far

@@ -18,6 +18,7 @@
 #include <vector>
 
 using Catch::Matchers::WithinRel;
+using CAM::Audio::rms;
 using CAM::DSP::AdaptiveAgc;
 using CAM::DSP::Agc;
 using CAM::DSP::Effect;
@@ -28,10 +29,9 @@ using CAM::DSP::make_effect_as;
 using CAM::DSP::Mixer;
 using CAM::DSP::MixingSamples;
 using CAM::DSP::PitchShift;
-using CAM::DSP::rms;
 
 namespace {
-    constexpr auto kFrameSize = static_cast<size_t>(CAM::API::OpusTranscoder::kFrameSize);
+    constexpr auto kFrameSize = static_cast<size_t>(CAM::Audio::OpusTranscoder::kFrameSize);
 
     template <typename Settings>
     std::unique_ptr<Effect> build(const Settings& settings) {

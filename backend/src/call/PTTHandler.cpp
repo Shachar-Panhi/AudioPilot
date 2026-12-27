@@ -10,8 +10,8 @@
 
 namespace CAM::API {
 
-    PTTHandler::PTTHandler(std::string session_id, OpusTranscoder transcoder, std::shared_ptr<STTHandler> stt_handler,
-                           TranscriptCallback on_transcript) noexcept
+    PTTHandler::PTTHandler(std::string session_id, Audio::OpusTranscoder transcoder,
+                           std::shared_ptr<STTHandler> stt_handler, TranscriptCallback on_transcript) noexcept
         : session_id_(std::move(session_id)),
           transcoder_(std::move(transcoder)),
           stt_handler_(std::move(stt_handler)),
@@ -19,7 +19,7 @@ namespace CAM::API {
 
     std::expected<std::unique_ptr<PTTHandler>, std::string>
     PTTHandler::create(std::string session_id, std::shared_ptr<STTHandler> stt_handler, TranscriptCallback on_transcript) {
-        auto transcoder = OpusTranscoder::create();
+        auto transcoder = Audio::OpusTranscoder::create();
         if (!transcoder) {
             return std::unexpected("PTTHandler: failed to create OpusTranscoder - " + transcoder.error());
         }
@@ -154,8 +154,8 @@ namespace CAM::API {
             reference_size_ = 0;
         }
 
-        const double duration_sec = static_cast<double>(audio_samples.size()) / OpusTranscoder::kSampleRate;
-        const double reference_sec = static_cast<double>(noise_reference.size()) / OpusTranscoder::kSampleRate;
+        const double duration_sec = static_cast<double>(audio_samples.size()) / Audio::OpusTranscoder::kSampleRate;
+        const double reference_sec = static_cast<double>(noise_reference.size()) / Audio::OpusTranscoder::kSampleRate;
 
         spdlog::info("[{}] PTT stopped - transcribing {:.2f}s of audio ({:.2f}s noise reference)",
                      session_id_, duration_sec, reference_sec);

@@ -27,7 +27,7 @@ namespace CAM::DSP {
             if (time_constant_ms <= 0.0F) {
                 return 0.0F;
             }
-            return std::exp(-static_cast<float>(API::OpusTranscoder::kFrameDurationMs) / time_constant_ms);
+            return std::exp(-static_cast<float>(Audio::OpusTranscoder::kFrameDurationMs) / time_constant_ms);
         }
 
         // the highest gain a frame can take without its peak passing kMaxPeak. never below unity: it only holds back
@@ -40,7 +40,7 @@ namespace CAM::DSP {
         }
     } // namespace
 
-    AdaptiveAgc::AdaptiveAgc(VoiceActivityDetector vad, const Settings& settings) noexcept
+    AdaptiveAgc::AdaptiveAgc(Audio::VoiceActivityDetector vad, const Settings& settings) noexcept
         : vad_(std::move(vad)),
           target_rms_(std::clamp(settings.target_rms_, kMinTargetRms, kMaxTargetRms)),
           attack_coefficient_(coefficient(settings.attack_ms_)),
@@ -54,7 +54,7 @@ namespace CAM::DSP {
             return std::unexpected("AdaptiveAgc: the target is NaN");
         }
 
-        auto vad = VoiceActivityDetector::create();
+        auto vad = Audio::VoiceActivityDetector::create();
         if (!vad) {
             return std::unexpected("AdaptiveAgc: " + vad.error());
         }
@@ -72,7 +72,7 @@ namespace CAM::DSP {
             return;
         }
 
-        const float level = rms(frame);
+        const float level = Audio::rms(frame);
         // capped, since only reaching kMinSpeechFrames matters
         speech_frames_ = is_speech(frame, level) ? std::min(speech_frames_ + 1, kMinSpeechFrames) : 0;
         const float target = target_rms_.load(std::memory_order_relaxed);
@@ -91,7 +91,7 @@ namespace CAM::DSP {
 
         // the limit only holds back this frame. gain_ stays as it was adapted, so a loud click doesn't turn down the
         // words after it
-        const float limit = boost_limit(peak(frame));
+        const float limit = boost_limit(Audio::peak(frame));
         const float end_gain = std::min(gain_, limit);
         apply_gain(frame, std::min(applied_gain_, limit), end_gain);
         applied_gain_ = end_gain;
@@ -126,11 +126,11 @@ namespace CAM::DSP {
     }
 
     bool AdaptiveAgc::is_speech(std::span<const float> frame, float level) {
-        if (frame.size() != VoiceActivityDetector::kFrameSize) {
+        if (frame.size() != Audio::VoiceActivityDetector::kFrameSize) {
             return false;
         }
         // asked on every frame, silent ones too, so the VAD's noise model keeps adapting
-        const bool speech = vad_.is_speech(frame.first<VoiceActivityDetector::kFrameSize>());
+        const bool speech = vad_.is_speech(frame.first<Audio::VoiceActivityDetector::kFrameSize>());
         // the VAD keeps saying speech for a few frames after a word ends. those can be as quiet as silence and would
         // pull the gain up
         return speech && level >= Agc::kSilenceRms;

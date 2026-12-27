@@ -30,8 +30,8 @@ using CAM::DSP::read_wav;
 namespace {
     namespace FS = std::filesystem;
 
-    constexpr auto kCallRate = static_cast<std::uint32_t>(CAM::API::OpusTranscoder::kSampleRate);
-    constexpr auto kCallChannels = static_cast<std::uint32_t>(CAM::API::OpusTranscoder::kChannels);
+    constexpr auto kCallRate = static_cast<std::uint32_t>(CAM::Audio::OpusTranscoder::kSampleRate);
+    constexpr auto kCallChannels = static_cast<std::uint32_t>(CAM::Audio::OpusTranscoder::kChannels);
 
     // a fresh folder for one test case's files. each case gets its own, since ctest runs them as separate processes
     FS::path scratch_dir(std::string_view name) {

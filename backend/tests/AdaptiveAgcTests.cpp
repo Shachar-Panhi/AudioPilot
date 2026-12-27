@@ -27,17 +27,17 @@
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
+using CAM::Audio::VoiceActivityDetector;
+using CAM::Audio::peak;
+using CAM::Audio::rms;
+using CAM::Audio::to_db;
 using CAM::DSP::AdaptiveAgc;
 using CAM::DSP::Agc;
-using CAM::DSP::VoiceActivityDetector;
-using CAM::DSP::peak;
-using CAM::DSP::rms;
-using CAM::DSP::to_db;
 
 namespace {
     // the live path hands effects one 20ms frame at a time
     constexpr size_t kFrameSize = VoiceActivityDetector::kFrameSize;
-    constexpr auto kFrameMs = static_cast<float>(CAM::API::OpusTranscoder::kFrameDurationMs);
+    constexpr auto kFrameMs = static_cast<float>(CAM::Audio::OpusTranscoder::kFrameDurationMs);
 
     // each clip has the same command said quietly, then loudly, with the longest pause of the clip between them
     constexpr std::array<std::string_view, 4> kQuietLoudClips = {
@@ -363,7 +363,7 @@ TEST_CASE("A click in a pause doesn't turn down the speech after it", "[Adaptive
     // a 5ms burst of loud noise in the middle of the longest pause, like a key click or a tap on the mic
     auto clicked = input;
     const size_t click_frame = (pause_start + pause_end) / 2;
-    constexpr size_t kClickSamples = CAM::API::OpusTranscoder::kSampleRate / 200;
+    constexpr size_t kClickSamples = CAM::Audio::OpusTranscoder::kSampleRate / 200;
     std::mt19937 generator(1);
     std::uniform_real_distribution<float> noise(-0.6F, 0.6F);
     for (size_t i = 0; i < kClickSamples; ++i) {

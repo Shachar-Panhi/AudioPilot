@@ -22,18 +22,18 @@ namespace CAM::API {
     public:
         // caps memory and STT cost if PTT is left held down (whisper handles 30s at most anyway)
         static constexpr size_t kMaxPttDurationSec = 30;
-        static constexpr size_t kMaxPttSamples = kMaxPttDurationSec * OpusTranscoder::kSampleRate;
+        static constexpr size_t kMaxPttSamples = kMaxPttDurationSec * Audio::OpusTranscoder::kSampleRate;
 
         // short packet gaps (up to 100ms) are filled with opus concealment so words aren't glued together.
         // longer ones are left as is rather than inventing a long stretch of audio
         static constexpr uint16_t kMaxConcealedPackets = 5;
 
         // audio from before the press, used by the noise suppressor to measure the noise. 0.5s gives a stable estimate
-        static constexpr size_t kNoiseReferenceSamples = OpusTranscoder::kSampleRate / 2; // 0.5s
+        static constexpr size_t kNoiseReferenceSamples = Audio::OpusTranscoder::kSampleRate / 2; // 0.5s
 
         // the recording starts this much before the press, since the "PTT started" request can arrive after the
         // user starts speaking. real recordings showed up to ~0.75s of a command arriving before it
-        static constexpr size_t kPreRollSamples = OpusTranscoder::kSampleRate * 3 / 4; // 0.75s
+        static constexpr size_t kPreRollSamples = Audio::OpusTranscoder::kSampleRate * 3 / 4; // 0.75s
 
         // called with the session id and either the transcript or an error, from an STT worker thread, or from stop()
         // when the clip is refused
@@ -58,7 +58,7 @@ namespace CAM::API {
         bool process_packet(const rtc::binary& packet);
 
     private:
-        PTTHandler(std::string session_id, OpusTranscoder transcoder, std::shared_ptr<STTHandler> stt_handler,
+        PTTHandler(std::string session_id, Audio::OpusTranscoder transcoder, std::shared_ptr<STTHandler> stt_handler,
                    TranscriptCallback on_transcript) noexcept;
 
         // both require mutex_ to be held
@@ -66,7 +66,7 @@ namespace CAM::API {
         void store_samples(std::span<const float> samples);
 
         std::string session_id_;
-        OpusTranscoder transcoder_;
+        Audio::OpusTranscoder transcoder_;
         std::shared_ptr<STTHandler> stt_handler_;
         TranscriptCallback on_transcript_;
         // gone once the call ends, since the handler lives for one call
