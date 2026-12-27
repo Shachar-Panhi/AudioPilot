@@ -57,7 +57,7 @@ namespace CAM::API {
 
         // changes the effects for whoever hears this pipeline. runs on the io thread while process() runs, so each
         // effect must take changes safely. the error is the reason for the listener, e.g. an effect that's missing
-        std::expected<void, std::string> apply_command(const EffectCommand& command);
+        std::expected<void, std::string> apply_command(const Commands::EffectCommand& command);
 
         // the effects of whoever hears this pipeline. on the io thread, like apply_command()
         [[nodiscard]] const EffectState& effect_state() const noexcept { return effect_state_; }

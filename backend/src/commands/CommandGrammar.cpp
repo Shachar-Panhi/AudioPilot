@@ -5,7 +5,7 @@
 #include <sstream>
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::Commands {
 
     CommandGrammar::CommandGrammar(grammar_parser::parse_state state)
         : state_(std::move(state)),

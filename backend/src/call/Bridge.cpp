@@ -131,7 +131,7 @@ namespace CAM::API {
     }
 
     std::expected<CommandResult, std::string> Bridge::apply_command(const std::string& session_id,
-                                                                    const EffectCommand& command) {
+                                                                    const Commands::EffectCommand& command) {
         auto* pipeline = incoming_pipeline(session_id);
         if (pipeline == nullptr) {
             return std::unexpected("there's no call audio to change");

@@ -41,7 +41,7 @@ namespace CAM::API {
 
         // fails if the command can't reach a pipeline, which is a backend problem the speaker can't act on
         std::expected<CommandResult, std::string> apply_command(const std::string& session_id,
-                                                                const EffectCommand& command);
+                                                                const Commands::EffectCommand& command);
 
         // nullopt if the user has no incoming pipeline
         [[nodiscard]] std::optional<EffectState> effects(const std::string& session_id);

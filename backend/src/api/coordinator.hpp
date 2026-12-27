@@ -41,7 +41,7 @@ namespace CAM::API {
 
         // must run on the io executor
         void apply_command(const std::string& session_id, const std::string& command_text,
-                           const std::optional<EffectCommand>& command);
+                           const std::optional<Commands::EffectCommand>& command);
         void send_effects_update(const std::string& session_id, const EffectState& effects,
                                  std::optional<std::string> error);
 

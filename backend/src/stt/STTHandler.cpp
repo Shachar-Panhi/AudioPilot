@@ -32,13 +32,13 @@ namespace CAM::API {
                        const std::filesystem::path& grammar_path) {
         whisper_log_set([](enum ggml_log_level, const char*, void*) {}, nullptr);
 
-        std::shared_ptr<const CommandGrammar> grammar;
+        std::shared_ptr<const Commands::CommandGrammar> grammar;
         if (!grammar_path.empty()) {
-            auto loaded = CommandGrammar::load(grammar_path);
+            auto loaded = Commands::CommandGrammar::load(grammar_path);
             if (!loaded) {
                 return std::unexpected(loaded.error());
             }
-            grammar = std::make_shared<const CommandGrammar>(std::move(*loaded));
+            grammar = std::make_shared<const Commands::CommandGrammar>(std::move(*loaded));
             spdlog::info("Whisper command grammar enabled: {}", grammar_path.string());
         }
 

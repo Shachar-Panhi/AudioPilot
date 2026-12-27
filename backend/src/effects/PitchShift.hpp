@@ -21,7 +21,7 @@ namespace CAM::DSP {
     class PitchShift final : public Effect {
     public:
         // the "pitch <offset>" limit
-        static constexpr int kMaxSemitones = API::CommandParser::kMaxPitch;
+        static constexpr int kMaxSemitones = Commands::CommandParser::kMaxPitch;
 
         // the window each slice of audio is analysed over, which is also the delay. tuned on the recorded clips and on
         // deeper and higher versions of them: shorter windows can't separate the close harmonics of a low voice, which

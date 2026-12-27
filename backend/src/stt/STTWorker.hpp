@@ -52,7 +52,7 @@ namespace CAM::API {
                const std::filesystem::path& vad_model_path,
                bool use_gpu,
                bool enable_noise_suppression,
-               std::shared_ptr<const CommandGrammar> grammar);
+               std::shared_ptr<const Commands::CommandGrammar> grammar);
 
         ~STTWorker() = default;
 
@@ -71,16 +71,16 @@ namespace CAM::API {
 
         STTWorker(ContextHandle context, std::string vad_model_path,
                   std::optional<Audio::NoiseSuppressor> noise_suppressor,
-                  std::shared_ptr<const CommandGrammar> grammar);
+                  std::shared_ptr<const Commands::CommandGrammar> grammar);
 
         whisper_full_params make_params(size_t num_samples) const;
         float first_sentence_confidence() const;
 
         ContextHandle context_;
         std::string vad_model_path_;
-        std::string initial_prompt_ = CommandParser::whisper_prompt();
+        std::string initial_prompt_ = Commands::CommandParser::whisper_prompt();
         std::optional<Audio::NoiseSuppressor> noise_suppressor_;
-        std::shared_ptr<const CommandGrammar> grammar_; // null when disabled
+        std::shared_ptr<const Commands::CommandGrammar> grammar_; // null when disabled
         int n_threads_;
     };
 

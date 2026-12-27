@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-using CAM::API::CommandParser;
+using CAM::Commands::CommandParser;
 
 namespace {
     // the prompt's sentences, minus the lead-in. "A. B. C." -> {"A.", "B.", "C."}

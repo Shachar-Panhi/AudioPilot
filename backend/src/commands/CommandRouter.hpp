@@ -4,7 +4,7 @@
 #include <string_view>
 #include <variant>
 
-namespace CAM::API {
+namespace CAM::Commands {
 
     // what a voice command does. each one changes only how the speaker hears their partner
     struct SetAgc {

@@ -70,7 +70,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 
 - Folders depend on each other in one direction: `api` → `call` → `webrtc`, `stt`, `effects` → `commands`, `audio`. Keep it that way. The one exception is `PeerConnection`, which uses `api/types.hpp`.
 - Include files from other folders by their path in `src/` (`"audio/OpusTranscoder.hpp"`).
-- Each class gets a `.hpp` + `.cpp` pair. Code in `audio/` is in namespace `CAM::Audio`, `effects/` in `CAM::DSP`, `utils/` in `CAM::Utils`, and everything else in `CAM::API`.
+- Each class gets a `.hpp` + `.cpp` pair. Code in `audio/` is in namespace `CAM::Audio`, `commands/` in `CAM::Commands`, `effects/` in `CAM::DSP`, `utils/` in `CAM::Utils`, and everything else in `CAM::API`.
 - Effects derive from `Effect` (`src/effects/Effect.hpp`), which explains the rules for each frame. Helpers that only analyse audio, like `VoiceActivityDetector`, don't derive from it, but follow the same per-frame rules.
 - `Agc` (`src/effects/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header.
 - `AdaptiveAgc` (`src/effects/AdaptiveAgc.hpp`) is the AGC for live calls. It keeps `Agc`'s gain limits and silence level, but adapts only once its own `VoiceActivityDetector` has heard speech for a few frames in a row (so clicks don't count), and holds the gain through pauses. It smooths the gain with attack/release, ramps it sample by sample, and caps boosted peaks for that frame only. Its header explains each tuned constant.

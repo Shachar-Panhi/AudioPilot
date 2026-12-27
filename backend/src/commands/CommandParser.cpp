@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-namespace CAM::API {
+namespace CAM::Commands {
 
     namespace {
 

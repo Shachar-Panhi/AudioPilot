@@ -65,10 +65,10 @@ namespace CAM::API {
             SttResultPacket packet;
             packet.status = transcript ? "success" : "error";
             if (transcript && transcript->confidence >= STTHandler::kMinCommandConfidence) {
-                packet.command = CommandParser::parse(transcript->text).value_or("");
+                packet.command = Commands::CommandParser::parse(transcript->text).value_or("");
             }
             packet.text = transcript ? std::move(transcript->text) : std::move(transcript.error());
-            auto command = CommandRouter::route(packet.command);
+            auto command = Commands::CommandRouter::route(packet.command);
 
             boost::asio::post(executor_, [this, session_id, packet = std::move(packet), command]() {
                 send_to_peer(*pc_manager_, session_id, packet);
@@ -80,7 +80,7 @@ namespace CAM::API {
     }
 
     void Coordinator::apply_command(const std::string& session_id, const std::string& command_text,
-                                    const std::optional<EffectCommand>& command) {
+                                    const std::optional<Commands::EffectCommand>& command) {
         if (!command) {
             // CommandParser returned a form CommandRouter doesn't know, so the two are out of sync
             spdlog::error("[{}] No route for command \"{}\"", session_id, command_text);

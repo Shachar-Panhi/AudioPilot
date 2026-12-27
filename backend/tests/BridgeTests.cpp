@@ -9,9 +9,9 @@
 using CAM::API::Bridge;
 using CAM::API::CommandResult;
 using CAM::API::PeerConnection;
-using CAM::API::ResetEffects;
-using CAM::API::SetAgc;
-using CAM::API::SetPitch;
+using CAM::Commands::ResetEffects;
+using CAM::Commands::SetAgc;
+using CAM::Commands::SetPitch;
 
 namespace {
     // commands never touch the network, so the bridge needs no peers and no STT
@@ -46,8 +46,8 @@ TEST_CASE("A command returns the speaker's pipeline's answer and their effects",
     const auto bridge = make_bridge();
 
     // refused, since the bridge has no sounds to mix
-    const auto result = bridge->apply_command("A", CAM::API::SetMixing{.object_ = "rain"});
-    const auto expected = bridge->incoming_pipeline("A")->apply_command(CAM::API::SetMixing{.object_ = "rain"});
+    const auto result = bridge->apply_command("A", CAM::Commands::SetMixing{.object_ = "rain"});
+    const auto expected = bridge->incoming_pipeline("A")->apply_command(CAM::Commands::SetMixing{.object_ = "rain"});
     REQUIRE(result.has_value());
     REQUIRE_FALSE(expected.has_value());
     // a refusal is the pipeline's answer for the speaker, not a failure to reach it
@@ -101,7 +101,7 @@ TEST_CASE("A user's mixing changes only how they hear their partner", "[Bridge]"
     samples->sounds_.emplace("rain", std::make_shared<const std::vector<float>>(1, 0.1F));
     const auto bridge = make_bridge(samples);
 
-    const auto result = bridge->apply_command("A", CAM::API::SetMixing{.object_ = "rain"});
+    const auto result = bridge->apply_command("A", CAM::Commands::SetMixing{.object_ = "rain"});
     REQUIRE(result.has_value());
     const auto applied = result.value_or(CommandResult{});
     CHECK_FALSE(applied.refusal_.has_value());
@@ -116,7 +116,7 @@ TEST_CASE("A user's reset clears only their own effects", "[Bridge]") {
     samples->sounds_.emplace("rain", std::make_shared<const std::vector<float>>(1, 0.1F));
     const auto bridge = make_bridge(samples);
     REQUIRE(bridge->apply_command("A", SetAgc{.level_ = 50}).has_value());
-    REQUIRE(bridge->apply_command("A", CAM::API::SetMixing{.object_ = "rain"}).has_value());
+    REQUIRE(bridge->apply_command("A", CAM::Commands::SetMixing{.object_ = "rain"}).has_value());
     REQUIRE(bridge->apply_command("A", SetPitch{.semitones_ = 3}).has_value());
     REQUIRE(bridge->apply_command("B", SetAgc{.level_ = 30}).has_value());
 

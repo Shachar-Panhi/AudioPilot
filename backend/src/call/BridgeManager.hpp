@@ -26,7 +26,7 @@ namespace CAM::API {
 
         // changes how the speaker hears their partner. fails if it can't reach their pipeline, e.g. the call ended
         std::expected<CommandResult, std::string> apply_command(const std::string& session_id,
-                                                                const EffectCommand& command);
+                                                                const Commands::EffectCommand& command);
 
         // nullopt if they aren't in a call
         [[nodiscard]] std::optional<EffectState> effects(const std::string& session_id) const;

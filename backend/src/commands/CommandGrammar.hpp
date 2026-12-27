@@ -10,7 +10,7 @@
 #include <grammar-parser.h>
 #include <whisper.h>
 
-namespace CAM::API {
+namespace CAM::Commands {
 
     // A GBNF grammar (see backend/grammars) that steers what Whisper writes while it decodes.
     class CommandGrammar {

@@ -5,7 +5,7 @@
 #include <charconv>
 #include <memory>
 
-namespace CAM::API {
+namespace CAM::Commands {
 
     namespace {
         // what follows the keyword, if the command starts with it

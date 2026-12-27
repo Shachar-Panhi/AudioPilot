@@ -43,7 +43,7 @@ namespace CAM::API {
     }
 
     std::expected<CommandResult, std::string> BridgeManager::apply_command(const std::string& session_id,
-                                                                           const EffectCommand& command) {
+                                                                           const Commands::EffectCommand& command) {
         auto iterator = bridged_sessions_.find(session_id);
         if (iterator == bridged_sessions_.end()) {
             return std::unexpected("not in a call");

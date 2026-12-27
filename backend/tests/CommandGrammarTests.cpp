@@ -12,8 +12,8 @@
 #include <string>
 #include <utility>
 
-using CAM::API::CommandGrammar;
-using CAM::API::CommandParser;
+using CAM::Commands::CommandGrammar;
+using CAM::Commands::CommandParser;
 
 namespace {
     const std::filesystem::path kGrammarDir = COMMAND_GRAMMAR_DIR;

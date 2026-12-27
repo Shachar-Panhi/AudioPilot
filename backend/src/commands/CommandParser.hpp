@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace CAM::API {
+namespace CAM::Commands {
 
     // Turns a Whisper transcript into a canonical voice command:
     //   "reset" (spoken "Effect reset"), "agc <0-100>", "mixing <object>", "pitch 0", "pitch +<1-12>", "pitch -<1-12>"

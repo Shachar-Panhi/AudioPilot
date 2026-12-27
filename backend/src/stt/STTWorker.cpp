@@ -12,7 +12,7 @@ namespace CAM::API {
 
     STTWorker::STTWorker(ContextHandle context, std::string vad_model_path,
                          std::optional<Audio::NoiseSuppressor> noise_suppressor,
-                         std::shared_ptr<const CommandGrammar> grammar)
+                         std::shared_ptr<const Commands::CommandGrammar> grammar)
         : context_(std::move(context)),
           vad_model_path_(std::move(vad_model_path)),
           noise_suppressor_(std::move(noise_suppressor)),
@@ -24,7 +24,7 @@ namespace CAM::API {
                       const std::filesystem::path& vad_model_path,
                       bool use_gpu,
                       bool enable_noise_suppression,
-                      std::shared_ptr<const CommandGrammar> grammar) {
+                      std::shared_ptr<const Commands::CommandGrammar> grammar) {
         if (!std::filesystem::exists(model_path)) {
             return std::unexpected(
                 std::format("Whisper model file not found: {}", model_path.string()));

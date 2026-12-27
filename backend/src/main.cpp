@@ -36,7 +36,7 @@ int main() {
         spdlog::warn("Mixing sound not available: {}", error);
     }
     spdlog::info("Loaded {} of {} mixing sounds", mixing_samples->sounds_.size(),
-                 CAM::API::CommandParser::kMixingObjects.size());
+                 CAM::Commands::CommandParser::kMixingObjects.size());
 
     boost::asio::io_context io_context;
 

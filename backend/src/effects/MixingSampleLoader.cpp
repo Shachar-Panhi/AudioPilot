@@ -103,7 +103,8 @@ namespace CAM::DSP {
 
     std::expected<std::vector<float>, std::string> load_mixing_sample(const std::filesystem::path& sounds_dir,
                                                                       std::string_view name) {
-        if (std::ranges::find(API::CommandParser::kMixingObjects, name) == API::CommandParser::kMixingObjects.end()) {
+        if (std::ranges::find(Commands::CommandParser::kMixingObjects, name) ==
+            Commands::CommandParser::kMixingObjects.end()) {
             return std::unexpected(std::format("load_mixing_sample: there's no mixing sound named \"{}\"", name));
         }
         const auto path = sounds_dir / std::format("{}.wav", name);
@@ -116,7 +117,7 @@ namespace CAM::DSP {
 
     MixingSamples load_mixing_samples(const std::filesystem::path& sounds_dir) {
         MixingSamples samples;
-        for (const auto name : API::CommandParser::kMixingObjects) {
+        for (const auto name : Commands::CommandParser::kMixingObjects) {
             auto sound = load_mixing_sample(sounds_dir, name);
             if (sound) {
                 samples.sounds_.emplace(name, std::make_shared<const std::vector<float>>(std::move(*sound)));

@@ -115,20 +115,20 @@ namespace CAM::API {
         return mute_voice ? Frame{} : *decoded;
     }
 
-    std::expected<void, std::string> CallPipeline::apply_command(const EffectCommand& command) {
+    std::expected<void, std::string> CallPipeline::apply_command(const Commands::EffectCommand& command) {
         return std::visit(
             [this](const auto& alternative) -> std::expected<void, std::string> {
                 using Command = std::decay_t<decltype(alternative)>;
-                if constexpr (std::is_same_v<Command, SetAgc>) {
+                if constexpr (std::is_same_v<Command, Commands::SetAgc>) {
                     set_agc_level(alternative.level_);
                     return {};
-                } else if constexpr (std::is_same_v<Command, SetMixing>) {
+                } else if constexpr (std::is_same_v<Command, Commands::SetMixing>) {
                     return set_mixing(alternative.object_);
-                } else if constexpr (std::is_same_v<Command, ResetEffects>) {
+                } else if constexpr (std::is_same_v<Command, Commands::ResetEffects>) {
                     reset_effects();
                     return {};
                 } else {
-                    static_assert(std::is_same_v<Command, SetPitch>, "every command needs a branch here");
+                    static_assert(std::is_same_v<Command, Commands::SetPitch>, "every command needs a branch here");
                     set_pitch(alternative.semitones_);
                     return {};
                 }

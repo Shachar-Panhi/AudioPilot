@@ -30,7 +30,7 @@ namespace CAM::DSP {
         static constexpr float kMaxTargetRms = 0.2F;
 
         // the top of the "agc <level>" scale
-        static constexpr int kMaxLevel = API::CommandParser::kMaxAgc;
+        static constexpr int kMaxLevel = Commands::CommandParser::kMaxAgc;
 
         // tuned on the recorded clips. 50ms turns a sudden loud word down within its first syllable. 20ms levelled
         // barely better but moved the gain more between frames, and 100ms let loud words through for twice as long
