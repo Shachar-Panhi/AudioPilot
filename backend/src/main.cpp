@@ -22,7 +22,7 @@ int main() {
     // GBNF grammar steering Whisper towards the command formats (backend/grammars). "" turns it off
     constexpr auto kCommandGrammarPath = COMMAND_GRAMMAR_DIR "/commands.gbnf";
 
-    auto stt_result = CAM::API::STTHandler::create(kWhisperModelPath, kUseVad ? kWhisperVadModelPath : "",
+    auto stt_result = CAM::STT::STTHandler::create(kWhisperModelPath, kUseVad ? kWhisperVadModelPath : "",
                                                    kUseGpu, kEnableServerNoiseSuppression, kCommandGrammarPath);
     if (!stt_result) {
         spdlog::error("Startup failed: {}", stt_result.error());
@@ -41,7 +41,7 @@ int main() {
     boost::asio::io_context io_context;
 
     auto ws_manager = std::make_shared<CAM::API::WebsocketManager>();
-    auto pc_manager = std::make_shared<CAM::API::PeerConnectionManager>();
+    auto pc_manager = std::make_shared<CAM::WebRTC::PeerConnectionManager>();
 
     CAM::API::Coordinator coordinator(io_context.get_executor(), ws_manager, pc_manager, std::move(*stt_result),
                                       std::move(mixing_samples));

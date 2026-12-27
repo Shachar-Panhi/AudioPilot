@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::STT {
 
     STTQueue::STTQueue(std::vector<Transcribe> workers) {
         threads_.reserve(workers.size());

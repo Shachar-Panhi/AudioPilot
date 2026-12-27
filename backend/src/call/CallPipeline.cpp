@@ -10,7 +10,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::Call {
 
     CallPipeline::CallPipeline(std::string session_id, Audio::OpusTranscoder transcoder,
                                std::unique_ptr<Effects::PitchShift> pitch, std::unique_ptr<Effects::AdaptiveAgc> agc,
@@ -65,7 +65,7 @@ namespace CAM::API {
             spdlog::warn("[{}] Call: Failed to parse RTP packet", session_id_);
             return std::nullopt;
         }
-        if (rtp.get_header().payload_type_ != PeerConnection::kOpusPayloadType) {
+        if (rtp.get_header().payload_type_ != WebRTC::PeerConnection::kOpusPayloadType) {
             spdlog::warn("[{}] Call: Not an Opus packet (payload type {})", session_id_, rtp.get_header().payload_type_);
             return std::nullopt;
         }

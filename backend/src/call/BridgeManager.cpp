@@ -2,16 +2,17 @@
 
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::Call {
 
-    BridgeManager::BridgeManager(std::shared_ptr<STTHandler> stt_handler, PTTHandler::TranscriptCallback on_transcript,
+    BridgeManager::BridgeManager(std::shared_ptr<STT::STTHandler> stt_handler,
+                                 PTTHandler::TranscriptCallback on_transcript,
                                  std::shared_ptr<const Effects::MixingSamples> mixing_samples)
         : stt_handler_(std::move(stt_handler)),
           on_transcript_(std::move(on_transcript)),
           mixing_samples_(std::move(mixing_samples)) {}
 
-    void BridgeManager::create_bridge(const std::shared_ptr<PeerConnection>& pc1,
-                                      const std::shared_ptr<PeerConnection>& pc2,
+    void BridgeManager::create_bridge(const std::shared_ptr<WebRTC::PeerConnection>& pc1,
+                                      const std::shared_ptr<WebRTC::PeerConnection>& pc2,
                                       const std::string& session1_id,
                                       const std::string& session2_id) {
         auto bridge = std::make_shared<Bridge>(pc1, pc2, session1_id, session2_id, stt_handler_, on_transcript_,

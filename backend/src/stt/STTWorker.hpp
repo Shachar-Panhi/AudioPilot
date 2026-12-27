@@ -14,7 +14,7 @@
 #include "commands/CommandGrammar.hpp"
 #include "commands/CommandParser.hpp"
 
-namespace CAM::API {
+namespace CAM::STT {
 
     // Turns one clip at a time into text: noise suppression, then Whisper with its VAD.
     // It has everything a transcription needs, so separate workers can run at the same time.

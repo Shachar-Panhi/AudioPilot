@@ -28,13 +28,13 @@
 #include <utility>
 #include <vector>
 
-using CAM::API::CallPipeline;
+using CAM::Call::CallPipeline;
 using CAM::Commands::CommandParser;
 using CAM::Commands::SetAgc;
 using CAM::Commands::SetMixing;
 using CAM::Commands::SetPitch;
 using CAM::Audio::OpusTranscoder;
-using CAM::API::PeerConnection;
+using CAM::WebRTC::PeerConnection;
 using CAM::Audio::rms;
 
 namespace {
@@ -345,7 +345,7 @@ TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
 }
 
 TEST_CASE("A new pipeline has every effect off", "[CallPipeline]") {
-    CHECK(make_pipeline()->effect_state() == CAM::API::EffectState{});
+    CHECK(make_pipeline()->effect_state() == CAM::Call::EffectState{});
 }
 
 TEST_CASE("A refused command leaves the effects as they were", "[CallPipeline]") {
@@ -758,13 +758,13 @@ TEST_CASE("reset turns every effect off", "[CallPipeline]") {
     REQUIRE(pipeline->effect_state().pitch_.has_value());
 
     REQUIRE(pipeline->apply_command(CAM::Commands::ResetEffects{}).has_value());
-    CHECK(pipeline->effect_state() == CAM::API::EffectState{});
+    CHECK(pipeline->effect_state() == CAM::Call::EffectState{});
 }
 
 TEST_CASE("reset with nothing on changes nothing", "[CallPipeline]") {
     auto pipeline = make_pipeline(test_sounds());
     REQUIRE(pipeline->apply_command(CAM::Commands::ResetEffects{}).has_value());
-    CHECK(pipeline->effect_state() == CAM::API::EffectState{});
+    CHECK(pipeline->effect_state() == CAM::Call::EffectState{});
 }
 
 TEST_CASE("After reset the sound stops", "[CallPipeline]") {

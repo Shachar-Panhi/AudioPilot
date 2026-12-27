@@ -33,7 +33,8 @@ namespace CAM::API {
 
         // serializes a packet and sends it over the user's control channel. must run on the io executor.
         template <typename Packet>
-        void send_to_peer(const PeerConnectionManager& pc_manager, const std::string& session_id, const Packet& packet) {
+        void send_to_peer(const WebRTC::PeerConnectionManager& pc_manager, const std::string& session_id,
+                          const Packet& packet) {
             const auto peer = pc_manager.get_peer(session_id);
             if (!peer) {
                 return;
@@ -51,20 +52,21 @@ namespace CAM::API {
 
     Coordinator::Coordinator(boost::asio::any_io_executor executor,
         std::shared_ptr<WebsocketManager> ws_manager,
-        std::shared_ptr<PeerConnectionManager> pc_manager, std::shared_ptr<STTHandler> stt_handler,
+        std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager, std::shared_ptr<STT::STTHandler> stt_handler,
         std::shared_ptr<const Effects::MixingSamples> mixing_samples)
     : executor_(std::move(executor)), ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
-        bridge_manager_(std::make_shared<BridgeManager>(std::move(stt_handler),
-                                                        make_transcript_callback(),
-                                                        std::move(mixing_samples))),
+        bridge_manager_(std::make_shared<Call::BridgeManager>(std::move(stt_handler),
+                                                              make_transcript_callback(),
+                                                              std::move(mixing_samples))),
         router_(ws_manager_, pc_manager_, bridge_manager_, *this) {}
 
-    PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
+    Call::PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
         // called from any thread. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
-        return [this](const std::string& session_id, std::expected<STTHandler::Transcript, std::string> transcript) {
+        return [this](const std::string& session_id,
+                      std::expected<STT::STTHandler::Transcript, std::string> transcript) {
             SttResultPacket packet;
             packet.status = transcript ? "success" : "error";
-            if (transcript && transcript->confidence >= STTHandler::kMinCommandConfidence) {
+            if (transcript && transcript->confidence >= STT::STTHandler::kMinCommandConfidence) {
                 packet.command = Commands::CommandParser::parse(transcript->text).value_or("");
             }
             packet.text = transcript ? std::move(transcript->text) : std::move(transcript.error());
@@ -108,7 +110,7 @@ namespace CAM::API {
         }
     }
 
-    void Coordinator::send_effects_update(const std::string& session_id, const EffectState& effects,
+    void Coordinator::send_effects_update(const std::string& session_id, const Call::EffectState& effects,
                                           std::optional<std::string> error) {
         const EffectsUpdatePacket packet{
             .agc = effects.agc_,
@@ -124,13 +126,13 @@ namespace CAM::API {
             
             auto session_id = CAM::Utils::generate_session_id();
             
-            auto on_peer_join = [](const std::shared_ptr<PeerConnection>&) {};
+            auto on_peer_join = [](const std::shared_ptr<WebRTC::PeerConnection>&) {};
             // fired from a libdatachannel thread, so hop onto the io executor before touching the managers
-            auto on_peer_leave = [this, session_id](const std::shared_ptr<PeerConnection>&) {
+            auto on_peer_leave = [this, session_id](const std::shared_ptr<WebRTC::PeerConnection>&) {
                 boost::asio::post(executor_, [this, session_id]() { disconnect_session(session_id); });
             };
 
-            auto peer_connection = std::make_shared<PeerConnection>(on_peer_join, on_peer_leave, session_id);
+            auto peer_connection = std::make_shared<WebRTC::PeerConnection>(on_peer_join, on_peer_leave, session_id);
 
             // shows the user that every effect starts off. fired from a libdatachannel thread too
             peer_connection->set_control_open_callback([this, session_id]() {

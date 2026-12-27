@@ -20,7 +20,7 @@ namespace {
     }
 }
 
-namespace CAM::API {
+namespace CAM::WebRTC {
     PeerConnection::PeerConnection(PeerCallback on_join, PeerCallback on_leave, std::string session_id)
     : on_join_(std::move(on_join)), on_leave_(std::move(on_leave)), session_id_(std::move(session_id)) {}
 
@@ -127,7 +127,7 @@ namespace CAM::API {
     }
 
     std::optional<bool> PeerConnection::parse_ptt(const std::string& message) {
-        const auto packet = CAM::Utils::parse_json<PttPacket>(message);
+        const auto packet = CAM::Utils::parse_json<API::PttPacket>(message);
         if (!packet || packet->type != "ptt") {
             return std::nullopt;
         }
@@ -194,7 +194,7 @@ namespace CAM::API {
             return;
         }
 
-        SdpOfferPacket packet;
+        API::SdpOfferPacket packet;
         packet.session_id = session_id_;
         
         std::string modified_sdp = enforce_16khz(std::string(description));
@@ -214,7 +214,7 @@ namespace CAM::API {
             return;
         }
 
-        IceOfferPacket packet;
+        API::IceOfferPacket packet;
         packet.session_id = session_id_;
         packet.candidate = std::string(candidate);
         packet.sdpMid = candidate.mid();
@@ -250,7 +250,7 @@ namespace CAM::API {
 
     void PeerConnection::handle_signaling_message(const std::string& message) {
 
-        auto sdp_result = CAM::Utils::parse_json<SdpOfferPacket>(message);
+        auto sdp_result = CAM::Utils::parse_json<API::SdpOfferPacket>(message);
         if (sdp_result) {
             spdlog::debug("[{}] Received WebRTC SDP Answer", session_id_);
             
@@ -261,7 +261,7 @@ namespace CAM::API {
             return;
         }
 
-        auto ice_result = CAM::Utils::parse_json<IceOfferPacket>(message);
+        auto ice_result = CAM::Utils::parse_json<API::IceOfferPacket>(message);
         if (ice_result) {
             spdlog::debug("[{}] Received ICE Candidate", session_id_);
 

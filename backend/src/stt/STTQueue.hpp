@@ -15,7 +15,7 @@
 
 #include "STTWorker.hpp"
 
-namespace CAM::API {
+namespace CAM::STT {
 
     // Shares the STT workers between sessions. Each session has its own queue, and the sessions wait in one line:
     //   1. A free worker takes the first session in line and transcribes its oldest clip.

@@ -16,8 +16,8 @@ namespace CAM::API {
     class HttpRouter {
     public:
         explicit HttpRouter(std::shared_ptr<WebsocketManager> ws_manager,
-            std::shared_ptr<PeerConnectionManager> pc_manager,
-            std::shared_ptr<BridgeManager> bridge_manager,
+            std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager,
+            std::shared_ptr<Call::BridgeManager> bridge_manager,
             Coordinator& coordinator);
 
         HTTP::response<HTTP::string_body> route(const HTTP::request<HTTP::string_body>& req);
@@ -31,8 +31,8 @@ namespace CAM::API {
             const std::string& body, unsigned version, bool keep_alive);
 
         std::shared_ptr<WebsocketManager> ws_manager_;
-        std::shared_ptr<PeerConnectionManager> pc_manager_;
-        std::shared_ptr<BridgeManager> bridge_manager_;
+        std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager_;
+        std::shared_ptr<Call::BridgeManager> bridge_manager_;
         Coordinator* coordinator_ = nullptr;
     };
 }

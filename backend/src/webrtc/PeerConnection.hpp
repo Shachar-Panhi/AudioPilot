@@ -7,7 +7,7 @@
 #include <expected>
 #include <optional>
 
-namespace CAM::API {
+namespace CAM::WebRTC {
     class PeerConnection : public std::enable_shared_from_this<PeerConnection> {
     public:
         static constexpr int kOpusPayloadType = 111;

@@ -8,8 +8,8 @@
 namespace CAM::API {
 
     HttpRouter::HttpRouter(std::shared_ptr<WebsocketManager> ws_manager,
-        std::shared_ptr<PeerConnectionManager> pc_manager,
-        std::shared_ptr<BridgeManager> bridge_manager,
+        std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager,
+        std::shared_ptr<Call::BridgeManager> bridge_manager,
         Coordinator& coordinator)
     : ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
         bridge_manager_(std::move(bridge_manager)), coordinator_(&coordinator) {}

@@ -2,7 +2,7 @@
 
 #include <spdlog/spdlog.h>
 
-namespace CAM::API {
+namespace CAM::WebRTC {
     PeerConnectionManager::PeerConnectionManager() = default;
 
     void PeerConnectionManager::add(const std::shared_ptr<PeerConnection>& peer, const std::string& session_id) {

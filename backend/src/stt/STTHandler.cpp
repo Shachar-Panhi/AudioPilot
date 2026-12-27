@@ -4,7 +4,7 @@
 #include <spdlog/spdlog.h>
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::STT {
 
     namespace {
         std::vector<STTQueue::Transcribe> transcribe_functions(const std::vector<std::unique_ptr<STTWorker>>& workers) {

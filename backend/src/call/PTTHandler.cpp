@@ -8,17 +8,18 @@
 #include <spdlog/spdlog.h>
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::Call {
 
     PTTHandler::PTTHandler(std::string session_id, Audio::OpusTranscoder transcoder,
-                           std::shared_ptr<STTHandler> stt_handler, TranscriptCallback on_transcript) noexcept
+                           std::shared_ptr<STT::STTHandler> stt_handler, TranscriptCallback on_transcript) noexcept
         : session_id_(std::move(session_id)),
           transcoder_(std::move(transcoder)),
           stt_handler_(std::move(stt_handler)),
           on_transcript_(std::move(on_transcript)) {}
 
     std::expected<std::unique_ptr<PTTHandler>, std::string>
-    PTTHandler::create(std::string session_id, std::shared_ptr<STTHandler> stt_handler, TranscriptCallback on_transcript) {
+    PTTHandler::create(std::string session_id, std::shared_ptr<STT::STTHandler> stt_handler,
+                       TranscriptCallback on_transcript) {
         auto transcoder = Audio::OpusTranscoder::create();
         if (!transcoder) {
             return std::unexpected("PTTHandler: failed to create OpusTranscoder - " + transcoder.error());
@@ -61,7 +62,7 @@ namespace CAM::API {
         }
 
         const auto& header = rtp.get_header();
-        if (header.payload_type_ != PeerConnection::kOpusPayloadType) {
+        if (header.payload_type_ != WebRTC::PeerConnection::kOpusPayloadType) {
             return false;
         }
 
@@ -166,7 +167,8 @@ namespace CAM::API {
                 std::move(audio_samples),
                 std::move(noise_reference),
                 [session_id = session_id_, weak_call = std::weak_ptr(call_alive_),
-                 on_transcript = on_transcript_](std::expected<STTHandler::Transcript, std::string> transcript_res) {
+                 on_transcript = on_transcript_](
+                    std::expected<STT::STTHandler::Transcript, std::string> transcript_res) {
                     if (transcript_res) {
                         spdlog::info("[{}] STT Transcription: \"{}\" (confidence {:.2f})", session_id,
                                      transcript_res->text, transcript_res->confidence);

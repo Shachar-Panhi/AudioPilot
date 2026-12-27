@@ -11,7 +11,7 @@
 #include <string>
 #include <memory>
 
-namespace CAM::API {
+namespace CAM::Call {
     // the speaker's pipeline's answer to a command
     struct CommandResult {
         EffectState effects_;                // the speaker's effects afterwards
@@ -20,11 +20,11 @@ namespace CAM::API {
 
     class Bridge : public std::enable_shared_from_this<Bridge> {
     public:
-        Bridge(std::weak_ptr<PeerConnection> peer1,
-               std::weak_ptr<PeerConnection> peer2,
+        Bridge(std::weak_ptr<WebRTC::PeerConnection> peer1,
+               std::weak_ptr<WebRTC::PeerConnection> peer2,
                std::string session1_id,
                std::string session2_id,
-               const std::shared_ptr<STTHandler>& stt_handler,
+               const std::shared_ptr<STT::STTHandler>& stt_handler,
                const PTTHandler::TranscriptCallback& on_transcript,
                const std::shared_ptr<const Effects::MixingSamples>& mixing_samples);
 
@@ -47,14 +47,15 @@ namespace CAM::API {
         [[nodiscard]] std::optional<EffectState> effects(const std::string& session_id);
 
     private:
-        void bind_peer_audio(const std::weak_ptr<PeerConnection>& source_peer,
-                             const std::weak_ptr<PeerConnection>& target_peer,
+        void bind_peer_audio(const std::weak_ptr<WebRTC::PeerConnection>& source_peer,
+                             const std::weak_ptr<WebRTC::PeerConnection>& target_peer,
                              const std::unique_ptr<PTTHandler>& ptt_handler,
                              const std::unique_ptr<CallPipeline>& pipeline);
-        void bind_peer_ptt(const std::weak_ptr<PeerConnection>& peer, const std::unique_ptr<PTTHandler>& ptt_handler);
+        void bind_peer_ptt(const std::weak_ptr<WebRTC::PeerConnection>& peer,
+                           const std::unique_ptr<PTTHandler>& ptt_handler);
 
-        std::weak_ptr<PeerConnection> peer1_;
-        std::weak_ptr<PeerConnection> peer2_;
+        std::weak_ptr<WebRTC::PeerConnection> peer1_;
+        std::weak_ptr<WebRTC::PeerConnection> peer2_;
         std::string session1_id_;
         std::string session2_id_;
 

@@ -7,7 +7,7 @@
 #include <unordered_map>
 
 
-namespace CAM::API {
+namespace CAM::WebRTC {
     class PeerConnection;
 
     class PeerConnectionManager {

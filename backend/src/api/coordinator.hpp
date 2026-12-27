@@ -24,8 +24,8 @@ namespace CAM::API {
     public:
         Coordinator(boost::asio::any_io_executor executor,
             std::shared_ptr<WebsocketManager> ws_manager,
-            std::shared_ptr<PeerConnectionManager> pc_manager,
-            std::shared_ptr<STTHandler> stt_handler,
+            std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager,
+            std::shared_ptr<STT::STTHandler> stt_handler,
             std::shared_ptr<const Effects::MixingSamples> mixing_samples);
         
         WsCallback process_ws_callback(); 
@@ -37,18 +37,18 @@ namespace CAM::API {
         void send_effects_update(const std::string& session_id);
 
     private:
-        PTTHandler::TranscriptCallback make_transcript_callback();
+        Call::PTTHandler::TranscriptCallback make_transcript_callback();
 
         // must run on the io executor
         void apply_command(const std::string& session_id, const std::string& command_text,
                            const std::optional<Commands::EffectCommand>& command);
-        void send_effects_update(const std::string& session_id, const EffectState& effects,
+        void send_effects_update(const std::string& session_id, const Call::EffectState& effects,
                                  std::optional<std::string> error);
 
         boost::asio::any_io_executor executor_;
         std::shared_ptr<WebsocketManager> ws_manager_;    
-        std::shared_ptr<PeerConnectionManager> pc_manager_;    
-        std::shared_ptr<BridgeManager> bridge_manager_;
+        std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager_;    
+        std::shared_ptr<Call::BridgeManager> bridge_manager_;
         HttpRouter router_;
     };
 }

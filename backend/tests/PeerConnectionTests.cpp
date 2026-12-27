@@ -10,8 +10,8 @@
 #include <memory>
 #include <string>
 
-using CAM::API::PeerConnection;
 using CAM::API::SdpOfferPacket;
+using CAM::WebRTC::PeerConnection;
 
 namespace {
     // only reached when a test fails, so a missing offer fails instead of hanging

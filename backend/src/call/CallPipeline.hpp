@@ -19,7 +19,7 @@
 #include <string_view>
 #include <vector>
 
-namespace CAM::API {
+namespace CAM::Call {
 
     // the effects a user has on, which live in their incoming pipeline. nullopt means off
     struct EffectState {

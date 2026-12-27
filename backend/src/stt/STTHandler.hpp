@@ -10,7 +10,7 @@
 #include "STTQueue.hpp"
 #include "STTWorker.hpp"
 
-namespace CAM::API {
+namespace CAM::STT {
     class STTHandler {
     public:
         using Transcript = STTWorker::Transcript;

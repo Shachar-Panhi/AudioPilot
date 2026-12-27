@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-using CAM::API::STTQueue;
+using CAM::STT::STTQueue;
 
 namespace {
     static_assert(STTQueue::kMaxWaitingClips >= 2, "the order and fairness tests need two clips waiting");

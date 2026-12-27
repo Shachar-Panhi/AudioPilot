@@ -4,11 +4,11 @@
 #include <string>
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::Call {
     namespace {
         std::unique_ptr<PTTHandler> init_ptt_handler(
             const std::string& session_id,
-            const std::shared_ptr<STTHandler>& stt_handler,
+            const std::shared_ptr<STT::STTHandler>& stt_handler,
             const PTTHandler::TranscriptCallback& on_transcript)
         {
             auto ptt = PTTHandler::create(session_id, stt_handler, on_transcript);
@@ -31,11 +31,11 @@ namespace CAM::API {
         }
     }
 
-    Bridge::Bridge(std::weak_ptr<PeerConnection> peer1,
-                   std::weak_ptr<PeerConnection> peer2,
+    Bridge::Bridge(std::weak_ptr<WebRTC::PeerConnection> peer1,
+                   std::weak_ptr<WebRTC::PeerConnection> peer2,
                    std::string session1_id,
                    std::string session2_id,
-                   const std::shared_ptr<STTHandler>& stt_handler,
+                   const std::shared_ptr<STT::STTHandler>& stt_handler,
                    const PTTHandler::TranscriptCallback& on_transcript,
                    const std::shared_ptr<const Effects::MixingSamples>& mixing_samples)
         : peer1_(std::move(peer1)),
@@ -68,8 +68,8 @@ namespace CAM::API {
         bind_peer_ptt(peer2_, ptt_handler2_);
     }
 
-    void Bridge::bind_peer_audio(const std::weak_ptr<PeerConnection>& source_peer,
-                                 const std::weak_ptr<PeerConnection>& target_peer,
+    void Bridge::bind_peer_audio(const std::weak_ptr<WebRTC::PeerConnection>& source_peer,
+                                 const std::weak_ptr<WebRTC::PeerConnection>& target_peer,
                                  const std::unique_ptr<PTTHandler>& ptt_handler,
                                  const std::unique_ptr<CallPipeline>& pipeline) {
         auto source = source_peer.lock();
@@ -98,7 +98,7 @@ namespace CAM::API {
         });
     }
 
-    void Bridge::bind_peer_ptt(const std::weak_ptr<PeerConnection>& peer,
+    void Bridge::bind_peer_ptt(const std::weak_ptr<WebRTC::PeerConnection>& peer,
                                const std::unique_ptr<PTTHandler>& ptt_handler) {
         auto source = peer.lock();
         if (!source || !ptt_handler) {

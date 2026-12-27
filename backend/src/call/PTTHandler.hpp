@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace CAM::API {
+namespace CAM::Call {
 
     class PTTHandler {
     public:
@@ -38,10 +38,10 @@ namespace CAM::API {
         // called with the session id and either the transcript or an error, from an STT worker thread, or from stop()
         // when the clip is refused
         using TranscriptCallback =
-            std::function<void(const std::string&, std::expected<STTHandler::Transcript, std::string>)>;
+            std::function<void(const std::string&, std::expected<STT::STTHandler::Transcript, std::string>)>;
 
         static std::expected<std::unique_ptr<PTTHandler>, std::string>
-        create(std::string session_id, std::shared_ptr<STTHandler> stt_handler, TranscriptCallback on_transcript);
+        create(std::string session_id, std::shared_ptr<STT::STTHandler> stt_handler, TranscriptCallback on_transcript);
 
         ~PTTHandler() = default;
 
@@ -58,8 +58,8 @@ namespace CAM::API {
         bool process_packet(const rtc::binary& packet);
 
     private:
-        PTTHandler(std::string session_id, Audio::OpusTranscoder transcoder, std::shared_ptr<STTHandler> stt_handler,
-                   TranscriptCallback on_transcript) noexcept;
+        PTTHandler(std::string session_id, Audio::OpusTranscoder transcoder,
+                   std::shared_ptr<STT::STTHandler> stt_handler, TranscriptCallback on_transcript) noexcept;
 
         // both require mutex_ to be held
         void decode_and_store(std::span<const uint8_t> payload);
@@ -67,7 +67,7 @@ namespace CAM::API {
 
         std::string session_id_;
         Audio::OpusTranscoder transcoder_;
-        std::shared_ptr<STTHandler> stt_handler_;
+        std::shared_ptr<STT::STTHandler> stt_handler_;
         TranscriptCallback on_transcript_;
         // gone once the call ends, since the handler lives for one call
         std::shared_ptr<bool> call_alive_ = std::make_shared<bool>(true);

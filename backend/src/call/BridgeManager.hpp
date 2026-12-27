@@ -9,14 +9,14 @@
 #include <memory>
 #include <string>
 
-namespace CAM::API {
+namespace CAM::Call {
     class BridgeManager {
     public:
-        BridgeManager(std::shared_ptr<STTHandler> stt_handler, PTTHandler::TranscriptCallback on_transcript,
+        BridgeManager(std::shared_ptr<STT::STTHandler> stt_handler, PTTHandler::TranscriptCallback on_transcript,
                       std::shared_ptr<const Effects::MixingSamples> mixing_samples);
 
-        void create_bridge(const std::shared_ptr<PeerConnection>& pc1,
-                           const std::shared_ptr<PeerConnection>& pc2,
+        void create_bridge(const std::shared_ptr<WebRTC::PeerConnection>& pc1,
+                           const std::shared_ptr<WebRTC::PeerConnection>& pc2,
                            const std::string& session1_id,
                            const std::string& session2_id);
         void remove_bridge(const std::string& session_id);
@@ -32,7 +32,7 @@ namespace CAM::API {
         [[nodiscard]] std::optional<EffectState> effects(const std::string& session_id) const;
 
     private:
-        std::shared_ptr<STTHandler> stt_handler_;
+        std::shared_ptr<STT::STTHandler> stt_handler_;
         PTTHandler::TranscriptCallback on_transcript_;
         std::shared_ptr<const Effects::MixingSamples> mixing_samples_;
         std::unordered_map<std::string, std::shared_ptr<Bridge>> bridged_sessions_;

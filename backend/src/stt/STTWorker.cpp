@@ -8,7 +8,7 @@
 #include <thread>
 #include <utility>
 
-namespace CAM::API {
+namespace CAM::STT {
 
     STTWorker::STTWorker(ContextHandle context, std::string vad_model_path,
                          std::optional<Audio::NoiseSuppressor> noise_suppressor,

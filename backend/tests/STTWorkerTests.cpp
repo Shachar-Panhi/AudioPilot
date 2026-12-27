@@ -7,7 +7,7 @@
 #include <fstream>
 
 using Catch::Matchers::ContainsSubstring;
-using CAM::API::STTWorker;
+using CAM::STT::STTWorker;
 
 // transcribing needs a Whisper model, so only the ways create() can fail are tested here
 
