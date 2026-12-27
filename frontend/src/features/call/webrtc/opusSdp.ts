@@ -1,28 +1,36 @@
 import { FRAME_MS, MAX_BITRATE, SAMPLE_RATE } from '../constants';
 
+const OPUS_PARAMS: Record<string, number> = {
+  cbr: 1,
+  maxaveragebitrate: MAX_BITRATE,
+  ptime: FRAME_MS,
+  minptime: FRAME_MS,
+  maxptime: FRAME_MS,
+  usedtx: 0,
+  stereo: 0,
+  'sprop-stereo': 0,
+  maxplaybackrate: SAMPLE_RATE,
+  'sprop-maxcapturerate': SAMPLE_RATE,
+};
+
+// compares whole names, since "ptime" is also the end of "minptime"
+const pinOpusParams = (params: string): string => {
+  const kept = params
+    .split(';')
+    .map((param) => param.trim())
+    .filter((param) => param && !Object.hasOwn(OPUS_PARAMS, param.split('=')[0]));
+  const pinned = Object.entries(OPUS_PARAMS).map(([name, value]) => `${name}=${value}`);
+  return [...kept, ...pinned].join(';');
+};
+
 // pins the Opus settings the backend depends on
 export const applyOpusSettings = (sdp: string): string => {
+  const payloadType = sdp.match(/^a=rtpmap:(\d+) opus\//im)?.[1];
+  if (!payloadType) return sdp;
+
   const tuned = sdp.replace(
-    /(a=fmtp:\d+)(.*?)(?:\r\n|$)/,
-    (_match, prefix, params) => {
-      let p = params;
-      const setParam = (key: string, value: number) => {
-        const regex = new RegExp(`;?${key}=\\w+`, 'g');
-        p = p.replace(regex, '');
-        p += `;${key}=${value}`;
-      };
-      setParam('cbr', 1);
-      setParam('maxaveragebitrate', MAX_BITRATE);
-      setParam('ptime', FRAME_MS);
-      setParam('minptime', FRAME_MS);
-      setParam('maxptime', FRAME_MS);
-      setParam('usedtx', 0);
-      setParam('stereo', 0);
-      setParam('sprop-stereo', 0);
-      setParam('maxplaybackrate', SAMPLE_RATE);
-      setParam('sprop-maxcapturerate', SAMPLE_RATE);
-      return `${prefix}${p}\r\n`;
-    }
+    new RegExp(`^(a=fmtp:${payloadType} )(.*)$`, 'm'),
+    (_match, prefix: string, params: string) => prefix + pinOpusParams(params)
   );
 
   if (tuned.includes('a=ptime:')) return tuned;
