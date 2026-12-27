@@ -128,7 +128,7 @@ TEST_CASE("Normal stereo keeps its level within 3dB", "[AudioConversion]") {
     }
 
     SECTION("channels that partly pull against each other still load") {
-        // a third of the left channel, upside down: ~6.5dB lost, more than any recording in src/dsp/sounds
+        // a third of the left channel, upside down: ~6.5dB lost, more than any recording in src/effects/sounds
         const auto mono = stereo_to_mono(interleave(left, scaled(left, -0.3F)));
         REQUIRE(mono);
     }

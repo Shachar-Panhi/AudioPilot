@@ -1,7 +1,7 @@
 #include "WavLoader.hpp"
 #include "audio/OpusTranscoder.hpp"
 #include "commands/CommandParser.hpp"
-#include "dsp/MixingSampleLoader.hpp"
+#include "effects/MixingSampleLoader.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>

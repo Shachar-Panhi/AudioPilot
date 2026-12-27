@@ -1,12 +1,12 @@
 #include "audio/AudioMetrics.hpp"
 #include "audio/OpusTranscoder.hpp"
-#include "dsp/AdaptiveAgc.hpp"
-#include "dsp/Agc.hpp"
-#include "dsp/Effect.hpp"
-#include "dsp/EffectFactory.hpp"
-#include "dsp/Mixer.hpp"
-#include "dsp/MixingSampleLoader.hpp"
-#include "dsp/PitchShift.hpp"
+#include "effects/AdaptiveAgc.hpp"
+#include "effects/Agc.hpp"
+#include "effects/Effect.hpp"
+#include "effects/EffectFactory.hpp"
+#include "effects/Mixer.hpp"
+#include "effects/MixingSampleLoader.hpp"
+#include "effects/PitchShift.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>

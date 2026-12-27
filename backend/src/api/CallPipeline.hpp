@@ -2,11 +2,11 @@
 
 #include "audio/OpusTranscoder.hpp"
 #include "commands/CommandRouter.hpp"
-#include "dsp/AdaptiveAgc.hpp"
-#include "dsp/Effect.hpp"
-#include "dsp/Mixer.hpp"
-#include "dsp/MixingSampleLoader.hpp"
-#include "dsp/PitchShift.hpp"
+#include "effects/AdaptiveAgc.hpp"
+#include "effects/Effect.hpp"
+#include "effects/Mixer.hpp"
+#include "effects/MixingSampleLoader.hpp"
+#include "effects/PitchShift.hpp"
 #include <rtc/rtc.hpp>
 
 #include <array>

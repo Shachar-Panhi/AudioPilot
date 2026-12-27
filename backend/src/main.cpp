@@ -3,7 +3,7 @@
 #include "api/PeerConnectionManager.hpp"
 #include "api/STTHandler.hpp"
 #include "commands/CommandParser.hpp"
-#include "dsp/MixingSampleLoader.hpp"
+#include "effects/MixingSampleLoader.hpp"
 
 #include <memory>
 #include <spdlog/spdlog.h>

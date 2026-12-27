@@ -2,7 +2,7 @@
 #include "../ThirdParty/RtpCpp/RtpPacket.hpp"
 #include "PeerConnection.hpp"
 #include "audio/AudioMetrics.hpp"
-#include "dsp/EffectFactory.hpp"
+#include "effects/EffectFactory.hpp"
 
 #include <algorithm>
 #include <format>

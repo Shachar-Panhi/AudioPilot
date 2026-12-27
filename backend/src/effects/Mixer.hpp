@@ -11,8 +11,8 @@
 #include <string_view>
 #include <vector>
 
-#include "dsp/Effect.hpp"
-#include "dsp/MixingSampleLoader.hpp"
+#include "effects/Effect.hpp"
+#include "effects/MixingSampleLoader.hpp"
 
 namespace CAM::DSP {
 
@@ -23,7 +23,7 @@ namespace CAM::DSP {
     // picked up at the start of the next frame.
     class Mixer final : public Effect {
     public:
-        // the sounds in src/dsp/sounds are levelled to sit well under speech at Agc::kDefaultTargetRms, so they play
+        // the sounds in src/effects/sounds are levelled to sit well under speech at Agc::kDefaultTargetRms, so they play
         // as recorded. not tuned on a live call yet
         static constexpr float kDefaultGain = 1.0F;
 

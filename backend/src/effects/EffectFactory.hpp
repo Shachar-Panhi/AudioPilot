@@ -8,11 +8,11 @@
 #include <utility>
 #include <variant>
 
-#include "dsp/AdaptiveAgc.hpp"
-#include "dsp/Agc.hpp"
-#include "dsp/Effect.hpp"
-#include "dsp/Mixer.hpp"
-#include "dsp/PitchShift.hpp"
+#include "effects/AdaptiveAgc.hpp"
+#include "effects/Agc.hpp"
+#include "effects/Effect.hpp"
+#include "effects/Mixer.hpp"
+#include "effects/PitchShift.hpp"
 
 namespace CAM::DSP {
 

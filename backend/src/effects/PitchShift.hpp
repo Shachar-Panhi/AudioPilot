@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "commands/CommandParser.hpp"
-#include "dsp/Effect.hpp"
+#include "effects/Effect.hpp"
 
 namespace CAM::DSP {
 

@@ -187,7 +187,7 @@ foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan gg
     endif()
 endforeach()
 # Stretch is header-only, so it's compiled in the one file that includes it instead of a target of its own
-set_source_files_properties("src/dsp/PitchShift.cpp" PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+set_source_files_properties("src/effects/PitchShift.cpp" PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
 
 find_package(OpenSSL REQUIRED)
 
@@ -200,8 +200,8 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/STTWorker.cpp"
 "src/api/STTQueue.cpp"
 "src/commands/CommandParser.cpp" "src/commands/CommandGrammar.cpp" "src/commands/CommandRouter.cpp"
-"src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
-"src/dsp/MixingSampleLoader.cpp" "src/dsp/Mixer.cpp" "src/dsp/PitchShift.cpp"
+"src/effects/Agc.cpp" "src/effects/AdaptiveAgc.cpp" "src/effects/EffectFactory.cpp"
+"src/effects/MixingSampleLoader.cpp" "src/effects/Mixer.cpp" "src/effects/PitchShift.cpp"
 "src/audio/OpusTranscoder.cpp" "src/audio/NoiseSuppressor.cpp" "src/audio/VoiceActivityDetector.cpp"
 "src/audio/AudioConversion.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
@@ -229,7 +229,7 @@ target_link_libraries(audiopilot_core PUBLIC
 
 set(COMMAND_GRAMMAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/grammars")
 # the sounds "mixing <object>" plays, one <object>.wav per CommandParser::kMixingObjects
-set(MIXING_SOUNDS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/sounds")
+set(MIXING_SOUNDS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/effects/sounds")
 
 add_executable(backend "src/main.cpp")
 target_link_libraries(backend PRIVATE audiopilot_core)

@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "dsp/MixingSampleLoader.hpp"
+#include "effects/MixingSampleLoader.hpp"
 
 namespace CAM::Tests {
 

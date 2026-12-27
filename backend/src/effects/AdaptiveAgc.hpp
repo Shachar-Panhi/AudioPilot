@@ -8,8 +8,8 @@
 
 #include "audio/VoiceActivityDetector.hpp"
 #include "commands/CommandParser.hpp"
-#include "dsp/Agc.hpp"
-#include "dsp/Effect.hpp"
+#include "effects/Agc.hpp"
+#include "effects/Effect.hpp"
 
 namespace CAM::DSP {
 

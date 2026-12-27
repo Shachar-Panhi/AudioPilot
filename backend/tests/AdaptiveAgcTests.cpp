@@ -2,8 +2,8 @@
 #include "audio/AudioMetrics.hpp"
 #include "audio/OpusTranscoder.hpp"
 #include "audio/VoiceActivityDetector.hpp"
-#include "dsp/AdaptiveAgc.hpp"
-#include "dsp/Agc.hpp"
+#include "effects/AdaptiveAgc.hpp"
+#include "effects/Agc.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

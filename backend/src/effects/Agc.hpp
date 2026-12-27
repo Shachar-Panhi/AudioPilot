@@ -2,7 +2,7 @@
 
 #include <span>
 
-#include "dsp/Effect.hpp"
+#include "effects/Effect.hpp"
 
 namespace CAM::DSP {
 
