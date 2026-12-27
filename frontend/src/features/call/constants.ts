@@ -1,0 +1,18 @@
+// keep recording briefly after release so the end of the last word reaches the server. with 250ms, recordings
+// often ended right after the last word and came out garbled
+export const PTT_RELEASE_TAIL_MS = 450;
+
+// the backend's Opus decoding and PTT depend on these, so change both sides together
+export const SAMPLE_RATE = 16000;
+export const CHANNEL_COUNT = 1;
+export const FRAME_MS = 20;
+export const MAX_BITRATE = 64000;
+
+export const MIC_CONSTRAINTS: MediaTrackConstraints = {
+  sampleRate: SAMPLE_RATE,
+  channelCount: CHANNEL_COUNT,
+  echoCancellation: true,
+  noiseSuppression: true,
+  // off: the server levels each listener's incoming voice, and two AGCs in a row fight
+  autoGainControl: false,
+};

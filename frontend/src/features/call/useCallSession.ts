@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import axios from 'axios';
 import { 
   ConnectionPacketSchema, 
   SdpPacketSchema, 
@@ -11,15 +10,14 @@ import {
   type PttPacket,
   type LogMessage, 
   type MessageType 
-} from '../types';
-
-// keep recording briefly after release so the end of the last word reaches the server. with 250ms, recordings
-// often ended right after the last word and came out garbled
-const PTT_RELEASE_TAIL_MS = 450;
+} from '../../types';
+import { describeHttpError, requestCall, requestEndCall } from './api/callApi';
+import { MAX_BITRATE, MIC_CONSTRAINTS, PTT_RELEASE_TAIL_MS } from './constants';
+import { applyOpusSettings } from './webrtc/opusSdp';
 
 const NO_EFFECTS: EffectState = { agc: null, pitch: null, mixing: null };
 
-export const useWebRTC = (wsUrl: string, apiUrl: string) => {
+export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const [messages, setMessages] = useState<LogMessage[]>([]);
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [sessionId, setSessionId] = useState<string>('');
@@ -253,10 +251,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     };
 
     appendLog('Requesting microphone access...', 'system');
-    const micPromise = navigator.mediaDevices.getUserMedia({ 
-      // the browser's AGC off: the server levels each listener's incoming voice, and two AGCs in a row fight
-      audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false } 
-    }).then(stream => {
+    const micPromise = navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS }).then(stream => {
       if (!pcRef.current) {
         stream.getTracks().forEach((track) => track.stop());
         return;
@@ -344,35 +339,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
           const answer = await pc.createAnswer();
 
           if (answer.sdp) {
-            answer.sdp = answer.sdp.replace(
-              /(a=fmtp:\d+)(.*?)(?:\r\n|$)/,
-              (_match, prefix, params) => {
-                let p = params;
-                const setParam = (key: string, value: string) => {
-                  const regex = new RegExp(`;?${key}=\\w+`, 'g');
-                  p = p.replace(regex, '');
-                  p += `;${key}=${value}`;
-                };
-                setParam('cbr', '1');
-                setParam('maxaveragebitrate', '64000');
-                setParam('ptime', '20');
-                setParam('minptime', '20');
-                setParam('maxptime', '20');
-                setParam('usedtx', '0');
-                setParam('stereo', '0');
-                setParam('sprop-stereo', '0');
-                setParam('maxplaybackrate', '16000');
-                setParam('sprop-maxcapturerate', '16000');
-                return `${prefix}${p}\r\n`;
-              }
-            );
-
-            if (!answer.sdp.includes('a=ptime:')) {
-              answer.sdp = answer.sdp.replace(
-                /(m=audio[^\r\n]*\r\n)/,
-                '$1a=ptime:20\r\na=maxptime:20\r\n'
-              );
-            }
+            answer.sdp = applyOpusSettings(answer.sdp);
           }
 
           await pc.setLocalDescription(answer);
@@ -382,7 +349,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
             if (sender.track?.kind === 'audio') {
               const params = sender.getParameters();
               if (params.encodings && params.encodings.length > 0) {
-                params.encodings[0].maxBitrate = 64000;
+                params.encodings[0].maxBitrate = MAX_BITRATE;
                 sender.setParameters(params).catch(() => {});
               }
             }
@@ -437,21 +404,14 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     if (!isInCall && sessionIdRef.current) {
       appendLog(`Dialing session ID: ${targetId}...`, 'sent');
       try {
-        const response = await axios.post(`${apiUrl}/api/call`, {
-          session_id: sessionIdRef.current,
-          target_session_id: targetId
-        });
+        const status = await requestCall(apiUrl, sessionIdRef.current, targetId);
         
-        if (response.data.status !== 'success') {
-          appendLog(`Call failed: ${response.data.status || 'unknown error'}`, 'system');
+        if (status !== 'success') {
+          appendLog(`Call failed: ${status || 'unknown error'}`, 'system');
           cleanupCall();
         }
       } catch (err: unknown) {
-        if (axios.isAxiosError(err)) {
-          appendLog(`Call request failed: ${err.response?.data?.status || err.message}`, 'system');
-        } else {
-          appendLog(`Call request failed: ${err}`, 'system');
-        }
+        appendLog(`Call request failed: ${describeHttpError(err)}`, 'system');
         cleanupCall();
       }
     }
@@ -460,15 +420,9 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
   const stopCall = useCallback(async () => {
     if (sessionIdRef.current) {
       try {
-        await axios.post(`${apiUrl}/api/end_call`, { 
-          session_id: sessionIdRef.current 
-        });
+        await requestEndCall(apiUrl, sessionIdRef.current);
       } catch (err: unknown) {
-        if (axios.isAxiosError(err)) {
-          appendLog(`Failed to send end call request: ${err.response?.data?.status || err.message}`, 'system');
-        } else {
-          appendLog(`Failed to send end call request: ${err}`, 'system');
-        }
+        appendLog(`Failed to send end call request: ${describeHttpError(err)}`, 'system');
       }
     }
     cleanupCall();
