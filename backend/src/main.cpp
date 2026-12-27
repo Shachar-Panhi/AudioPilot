@@ -2,7 +2,7 @@
 #include "api/coordinator.hpp"
 #include "api/PeerConnectionManager.hpp"
 #include "api/STTHandler.hpp"
-#include "api/CommandParser.hpp"
+#include "commands/CommandParser.hpp"
 #include "dsp/MixingSampleLoader.hpp"
 
 #include <memory>

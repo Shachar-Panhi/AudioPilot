@@ -1,5 +1,5 @@
-#include "api/CommandGrammar.hpp"
-#include "api/CommandParser.hpp"
+#include "commands/CommandGrammar.hpp"
+#include "commands/CommandParser.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

@@ -1,5 +1,5 @@
-#include "api/CommandParser.hpp"
-#include "api/CommandRouter.hpp"
+#include "commands/CommandParser.hpp"
+#include "commands/CommandRouter.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

@@ -6,8 +6,8 @@
 #include <span>
 #include <string>
 
-#include "api/CommandParser.hpp"
 #include "audio/VoiceActivityDetector.hpp"
+#include "commands/CommandParser.hpp"
 #include "dsp/Agc.hpp"
 #include "dsp/Effect.hpp"
 

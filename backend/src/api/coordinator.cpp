@@ -1,6 +1,6 @@
 #include "coordinator.hpp"
-#include "CommandParser.hpp"
-#include "CommandRouter.hpp"
+#include "commands/CommandParser.hpp"
+#include "commands/CommandRouter.hpp"
 #include "../utils/Utils.hpp"
 #include "../utils/JsonUtils.hpp"
 #include "types.hpp"

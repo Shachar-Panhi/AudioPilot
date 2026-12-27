@@ -199,7 +199,7 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/Bridge.cpp" "src/api/BridgeManager.cpp" "src/api/CallPipeline.cpp"
 "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/STTWorker.cpp"
 "src/api/STTQueue.cpp"
-"src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp" "src/api/CommandRouter.cpp"
+"src/commands/CommandParser.cpp" "src/commands/CommandGrammar.cpp" "src/commands/CommandRouter.cpp"
 "src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
 "src/dsp/MixingSampleLoader.cpp" "src/dsp/Mixer.cpp" "src/dsp/PitchShift.cpp"
 "src/audio/OpusTranscoder.cpp" "src/audio/NoiseSuppressor.cpp" "src/audio/VoiceActivityDetector.cpp"

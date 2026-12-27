@@ -10,9 +10,9 @@
 #include <vector>
 
 #include <whisper.h>
-#include "CommandGrammar.hpp"
-#include "CommandParser.hpp"
 #include "audio/NoiseSuppressor.hpp"
+#include "commands/CommandGrammar.hpp"
+#include "commands/CommandParser.hpp"
 
 namespace CAM::API {
 

@@ -1,6 +1,6 @@
 #include "WavLoader.hpp"
-#include "api/CommandParser.hpp"
 #include "audio/OpusTranscoder.hpp"
+#include "commands/CommandParser.hpp"
 #include "dsp/MixingSampleLoader.hpp"
 
 #include <catch2/catch_test_macros.hpp>

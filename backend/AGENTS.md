@@ -58,6 +58,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 ## Code layout and patterns
 
 - `src/audio/` holds audio helpers that know nothing about calls: the Opus codec, noise suppression, conversion and analysis. They don't include anything from the other folders.
+- `src/commands/` holds what turns a transcript into a command: see [Voice commands](#voice-commands). It doesn't include anything from the other folders either.
 - Each class gets a `.hpp` + `.cpp` pair. All code is in `namespace CAM::API`, except `CAM::Utils` for `src/utils/`, and `CAM::DSP` for `src/dsp/` and for the conversion and analysis helpers in `src/audio/`.
 - `src/dsp/` holds real-time audio effects. They derive from `Effect` (`src/dsp/Effect.hpp`), which explains the rules for each frame.
 - Helpers that only analyse audio, like `VoiceActivityDetector`, live in `src/audio/` and don't derive from `Effect`. They follow the same per-frame rules.

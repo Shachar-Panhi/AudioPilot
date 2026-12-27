@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CallPipeline.hpp"
-#include "CommandRouter.hpp"
+#include "commands/CommandRouter.hpp"
 #include "PeerConnection.hpp"
 #include "PTTHandler.hpp"
 #include "STTHandler.hpp"

@@ -1,5 +1,5 @@
 #include "api/Bridge.hpp"
-#include "api/CommandRouter.hpp"
+#include "commands/CommandRouter.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
