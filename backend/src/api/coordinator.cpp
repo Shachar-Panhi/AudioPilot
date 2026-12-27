@@ -30,6 +30,23 @@ namespace CAM::API {
 
             session->dispatch_message(std::move(*json_str));
         }
+
+        // serializes a packet and sends it over the user's control channel. must run on the io executor.
+        template <typename Packet>
+        void send_to_peer(const PeerConnectionManager& pc_manager, const std::string& session_id, const Packet& packet) {
+            const auto peer = pc_manager.get_peer(session_id);
+            if (!peer) {
+                return;
+            }
+
+            const auto json_str = CAM::Utils::serialize_json(packet);
+            if (!json_str) {
+                spdlog::error("[{}] Failed to serialize packet", session_id);
+                return;
+            }
+
+            peer->send_control_message(*json_str);
+        }
     }
 
     Coordinator::Coordinator(boost::asio::any_io_executor executor,
@@ -54,7 +71,7 @@ namespace CAM::API {
             auto command = CommandRouter::route(packet.command);
 
             boost::asio::post(executor_, [this, session_id, packet = std::move(packet), command]() {
-                send_to_session(*ws_manager_, session_id, packet);
+                send_to_peer(*pc_manager_, session_id, packet);
                 if (!packet.command.empty()) {
                     apply_command(session_id, packet.command, command);
                 }
@@ -98,7 +115,7 @@ namespace CAM::API {
             .pitch = effects.pitch_,
             .mixing = effects.mixing_.transform([](std::string_view object) { return std::string(object); }),
             .error = std::move(error)};
-        send_to_session(*ws_manager_, session_id, packet);
+        send_to_peer(*pc_manager_, session_id, packet);
     }
 
     WsCallback Coordinator::process_ws_callback() {
@@ -114,6 +131,11 @@ namespace CAM::API {
             };
 
             auto peer_connection = std::make_shared<PeerConnection>(on_peer_join, on_peer_leave, session_id);
+
+            // shows the user that every effect starts off. fired from a libdatachannel thread too
+            peer_connection->set_control_open_callback([this, session_id]() {
+                boost::asio::post(executor_, [this, session_id]() { send_effects_update(session_id); });
+            });
 
             auto on_ws_join = [](const std::shared_ptr<WebsocketSession>&) {};
             auto on_ws_leave = [this, session_id](const std::shared_ptr<WebsocketSession>&) {

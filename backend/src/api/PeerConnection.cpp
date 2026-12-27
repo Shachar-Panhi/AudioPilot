@@ -36,6 +36,10 @@ namespace CAM::API {
         on_ptt_ = std::move(callback);
     }
 
+    void PeerConnection::set_control_open_callback(ControlOpenCallback callback) {
+        on_control_open_ = std::move(callback);
+    }
+
     void PeerConnection::initialize_webrtc() {
         rtc::Configuration config;
         // creating the control channel would otherwise send the offer itself, before everything is set up
@@ -84,8 +88,11 @@ namespace CAM::API {
         // reliable and ordered by default, so a PTT release can't overtake its press
         control_channel_ = rtc_connection_->createDataChannel(kControlChannelLabel);
 
-        control_channel_->onOpen([session_id = session_id_]() {
+        control_channel_->onOpen([session_id = session_id_, on_open = on_control_open_]() {
             spdlog::info("[{}] Control channel open", session_id);
+            if (on_open) {
+                on_open();
+            }
         });
         control_channel_->onClosed([session_id = session_id_]() {
             spdlog::info("[{}] Control channel closed", session_id);
@@ -103,6 +110,20 @@ namespace CAM::API {
                 on_ptt(*active);
             }
         });
+    }
+
+    void PeerConnection::send_control_message(const std::string& message) {
+        if (!control_channel_ || !control_channel_->isOpen()) {
+            spdlog::warn("[{}] Dropped a control message, the channel isn't open", session_id_);
+            return;
+        }
+
+        try {
+            control_channel_->send(message);
+        } catch (const std::exception& error) {
+            // the channel can close between the check and the send
+            spdlog::warn("[{}] Failed to send a control message: {}", session_id_, error.what());
+        }
     }
 
     std::optional<bool> PeerConnection::parse_ptt(const std::string& message) {

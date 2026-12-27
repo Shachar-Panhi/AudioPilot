@@ -53,3 +53,14 @@ TEST_CASE("Other control messages aren't taken for PTT", "[PeerConnection]") {
     CAPTURE(message);
     CHECK_FALSE(PeerConnection::parse_ptt(message).has_value());
 }
+
+TEST_CASE("A control message without an open channel is dropped", "[PeerConnection]") {
+    const auto peer = std::make_shared<PeerConnection>(nullptr, nullptr, "test");
+    CHECK_NOTHROW(peer->send_control_message("before the call"));
+
+    peer->initialize_webrtc();
+    CHECK_NOTHROW(peer->send_control_message("before the channel opens"));
+
+    peer->close();
+    CHECK_NOTHROW(peer->send_control_message("after the call"));
+}

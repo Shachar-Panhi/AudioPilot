@@ -57,6 +57,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     if (controlChannelRef.current) {
       // closed along with the peer connection below
       controlChannelRef.current.onopen = null;
+      controlChannelRef.current.onmessage = null;
       controlChannelRef.current.onclose = null;
       controlChannelRef.current = null;
     }
@@ -175,6 +176,36 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     };
   }, [cleanupCall]);
 
+  const handleControlMessage = useCallback((data: string) => {
+    try {
+      const rawPacket = JSON.parse(data);
+
+      const sttParsed = SttResultPacketSchema.safeParse(rawPacket);
+      if (sttParsed.success) {
+        const { status, text, command } = sttParsed.data;
+        if (status === 'error') {
+          appendLog(`Voice command failed: ${text}`, 'system');
+        } else if (command) {
+          appendLog(`Voice command: ${command} (heard "${text}")`, 'received');
+        } else {
+          appendLog(text ? `Didn't catch a command (heard "${text}"). Please repeat.` : 'Voice command: no speech detected.', 'system');
+        }
+        return;
+      }
+
+      const effectsParsed = EffectsUpdatePacketSchema.safeParse(rawPacket);
+      if (effectsParsed.success) {
+        const { agc, pitch, mixing, error } = effectsParsed.data;
+        setEffects({ agc, pitch, mixing });
+        if (error) {
+          appendLog(`Couldn't apply the command: ${error}`, 'system');
+        }
+      }
+    } catch (err) {
+      appendLog(`Error processing control message: ${err}`, 'system');
+    }
+  }, [appendLog]);
+
   const initCall = useCallback(async () => {
     if (pcRef.current) {
       if (micPromiseRef.current) {
@@ -214,6 +245,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
       channel.onopen = () => {
         appendLog('Control channel open.', 'system');
       };
+      channel.onmessage = (event) => handleControlMessage(event.data);
       channel.onclose = () => {
         controlChannelRef.current = null;
         appendLog('Control channel closed.', 'system');
@@ -238,7 +270,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
 
     micPromiseRef.current = micPromise;
     await micPromise;
-  }, [appendLog]);
+  }, [appendLog, handleControlMessage]);
 
   const connectToServer = useCallback(() => {
     if (wsRef.current) {
@@ -271,29 +303,6 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     ws.onmessage = async (event) => {
       try {
         const rawPacket = JSON.parse(event.data);
-
-        const sttParsed = SttResultPacketSchema.safeParse(rawPacket);
-        if (sttParsed.success) {
-          const { status, text, command } = sttParsed.data;
-          if (status === 'error') {
-            appendLog(`Voice command failed: ${text}`, 'system');
-          } else if (command) {
-            appendLog(`Voice command: ${command} (heard "${text}")`, 'received');
-          } else {
-            appendLog(text ? `Didn't catch a command (heard "${text}"). Please repeat.` : 'Voice command: no speech detected.', 'system');
-          }
-          return;
-        }
-
-        const effectsParsed = EffectsUpdatePacketSchema.safeParse(rawPacket);
-        if (effectsParsed.success) {
-          const { agc, pitch, mixing, error } = effectsParsed.data;
-          setEffects({ agc, pitch, mixing });
-          if (error) {
-            appendLog(`Couldn't apply the command: ${error}`, 'system');
-          }
-          return;
-        }
 
         const apiParsed = ApiResponsePacketSchema.safeParse(rawPacket);
         if (apiParsed.success && apiParsed.data.type === 'api_response') {
