@@ -13,14 +13,14 @@ cmake --build out/build/clang++-debug
 ```
 
 - Other presets: `clang++-debug-UB-A-L` (ASan/UBSan/LSan), `clang++-debug-T` (TSan), `clang++-debug-M` (MSan), `clang++-cpu` / `clang++-vulkan` / `clang++-cuda` (force a Whisper backend), `clang++-release`.
-- `WHISPER_BACKEND=AUTO` picks Metal, then CUDA, then Vulkan, then CPU. whisper/ggml/opus/kissfft/libfvad/libsamplerate are built optimised even in Debug, so don't remove that block. Signalsmith Stretch is header-only, so it's compiled in `src/dsp/PitchShift.cpp`, the one file that includes it, and that file gets the same flag.
+- `WHISPER_BACKEND=AUTO` picks Metal, then CUDA, then Vulkan, then CPU. whisper/ggml/opus/kissfft/libfvad/libsamplerate are built optimised even in Debug, so don't remove that block. Signalsmith Stretch is header-only, so it's compiled in `src/effects/PitchShift.cpp`, the one file that includes it, and that file gets the same flag.
 - `BUILD_TESTING` is forced off because libsamplerate would otherwise add its own tests to `ctest`. Our tests are controlled by `AUDIOPILOT_BUILD_TESTS`.
 - Whisper models are gitignored and must be put in `backend/models/` by hand. The file names the build expects are in `WHISPER_MODEL_PATH` and `WHISPER_VAD_MODEL_PATH` in `CMakeLists.txt`.
 - **New `.cpp` files must be added by hand** in `CMakeLists.txt`, since there's no glob. Source files go in `add_library(audiopilot_core ...)`, and test files go in `add_executable(backend_tests ...)`. `backend` is only `main.cpp` linked against `audiopilot_core`.
 
 ## Lint and format
 
-- `clang-tidy -p out/build/clang++-debug src/api/<File>.cpp`. Fix warnings in code you touch. Don't add `NOLINT` without asking.
+- `clang-tidy -p out/build/clang++-debug src/<folder>/<File>.cpp`. Fix warnings in code you touch. Don't add `NOLINT` without asking.
 - `clang-format -i <files>`. The style is in `.clang-format`.
 - Don't edit the clang config files (`.clang-tidy`, `.clang-format`, `tests/.clang-tidy`) without permission.
 
@@ -57,45 +57,57 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 
 ## Code layout and patterns
 
-- All code is in `namespace CAM::API` (`CAM::Utils` for `src/utils/`, `CAM::DSP` for `src/dsp/`). Each class gets a `.hpp` + `.cpp` pair in `src/api/`.
-- `src/dsp/` holds real-time audio effects. They derive from `Effect` (`src/dsp/Effect.hpp`), which explains the rules for each frame.
-- Helpers that only analyse audio, like `VoiceActivityDetector`, also live in `src/dsp/` but don't derive from `Effect`. They follow the same per-frame rules.
-- `Agc` (`src/dsp/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header.
-- `AdaptiveAgc` (`src/dsp/AdaptiveAgc.hpp`) is the AGC for live calls. It keeps `Agc`'s gain limits and silence level, but adapts only once its own `VoiceActivityDetector` has heard speech for a few frames in a row (so clicks don't count), and holds the gain through pauses. It smooths the gain with attack/release, ramps it sample by sample, and caps boosted peaks for that frame only. Its header explains each tuned constant.
+| Folder in `src/` | What goes in it |
+|---|---|
+| `api/` | The server: HTTP, WebSockets, `Coordinator`, and the wire format (`types.hpp`) |
+| `call/` | A running call: `Bridge`, `CallPipeline`, `PTTHandler` |
+| `webrtc/` | The peer connections |
+| `stt/` | Turning a PTT clip into a transcript |
+| `commands/` | Turning a transcript into a command |
+| `effects/` | Real-time audio effects, how they're built, and the mixing sounds |
+| `audio/` | Audio helpers that know nothing about calls: the Opus codec, noise suppression, conversion, analysis |
+| `utils/` | Small general helpers |
+
+- Folders depend on each other in one direction: `api` → `call` → `webrtc`, `stt`, `effects` → `commands`, `audio`. Keep it that way. The one exception is `PeerConnection`, which uses `api/types.hpp`.
+- Include files from other folders by their path in `src/` (`"audio/OpusTranscoder.hpp"`).
+- Each class gets a `.hpp` + `.cpp` pair. Each folder has its own namespace: `CAM::API`, `CAM::Call`, `CAM::WebRTC`, `CAM::STT`, `CAM::Commands`, `CAM::Effects`, `CAM::Audio` and `CAM::Utils`.
+- Effects derive from `Effect` (`src/effects/Effect.hpp`), which explains the rules for each frame. Helpers that only analyse audio, like `VoiceActivityDetector`, don't derive from it, but follow the same per-frame rules.
+- `Agc` (`src/effects/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header.
+- `AdaptiveAgc` (`src/effects/AdaptiveAgc.hpp`) is the AGC for live calls. It keeps `Agc`'s gain limits and silence level, but adapts only once its own `VoiceActivityDetector` has heard speech for a few frames in a row (so clicks don't count), and holds the gain through pauses. It smooths the gain with attack/release, ramps it sample by sample, and caps boosted peaks for that frame only. Its header explains each tuned constant.
   - `set_level()` is for `agc <level>`: how much of the correction toward the target is applied, as level / `kMaxLevel` of it in dB (`strength()`). `kMaxLevel` brings speech all the way to the target, `kMaxLevel / 2` halfway, which is the standard amount, and 0 turns it off. The target itself stays at `Agc`'s default unless `set_target_rms()` changes it. A new `AdaptiveAgc` starts at full strength.
   - Its setters (target, level, attack, release) and `reset()` can be called from any thread while `process()` runs, so `create()` returns a `unique_ptr` (it can't move).
-- Build effects with `make_effect` (`src/dsp/EffectFactory.hpp`), not their constructors or `create()`. Pass an `EffectType` for the default settings, or an `EffectSettings` variant, whose alternative picks the effect. It returns a `unique_ptr<Effect>` or the error. Controls outside `Effect`, like `AdaptiveAgc::set_level()`, need the concrete type: get it from `make_effect_as<T>(settings)`, which builds through `make_effect` and hands the effect back as itself.
+- Build effects with `make_effect` (`src/effects/EffectFactory.hpp`), not their constructors or `create()`. Pass an `EffectType` for the default settings, or an `EffectSettings` variant, whose alternative picks the effect. It returns a `unique_ptr<Effect>` or the error. Controls outside `Effect`, like `AdaptiveAgc::set_level()`, need the concrete type: get it from `make_effect_as<T>(settings)`, which builds through `make_effect` and hands the effect back as itself.
   - A new effect gets a `Settings` struct, an `EffectType` value, an alternative in `EffectSettings`, a `build()` overload and a `switch` case in `EffectFactory.cpp`, and tests in `EffectFactoryTests.cpp`.
-- `Mixer` (`src/dsp/Mixer.hpp`) is the effect for `mixing <object>`. It adds a looping sound to every frame at a gain, carrying on where the last frame stopped, and soft clips the sum.
+- `Mixer` (`src/effects/Mixer.hpp`) is the effect for `mixing <object>`. It adds a looping sound to every frame at a gain, carrying on where the last frame stopped, and soft clips the sum.
   - Its `Settings` hold every sound it can play, so it never reads files. They're a `shared_ptr` to the `MixingSamples` from `load_mixing_samples()`, so building a mixer doesn't copy them. It plays none until `set_sound()` picks one. `make_effect(EffectType::kMixer)` builds one with no sounds, which refuses every `set_sound()`.
   - `soft_clip()` leaves samples up to `kSoftClipKnee` alone and bends louder ones toward ±1 with tanh, so normal speech isn't touched. The knee and the default gain are constants in that header.
   - Like `PitchShift` and `AdaptiveAgc`, it's built once and changed while it runs: `set_sound()`, `stop()` and `reset()` can be called from any thread and are picked up at the next frame, so `create()` returns a `unique_ptr`. `set_sound()` starts the sound over, even if it's the one playing.
   - The sound to play and its start go through one atomic, so a frame never takes a new sound without its start, which could carry on past the end of a shorter sound. Keep them together if you change it.
   - `set_sound()` checks the sound it picks (not empty, every sample finite) instead of `create()` checking them all, so one bad sound doesn't stop the others from playing.
   - `set_paused()` is only for the thread that runs `process()`. While paused, the frame is left alone and the sound waits where it was.
-- `PitchShift` (`src/dsp/PitchShift.hpp`) is the effect for `pitch <offset>`, built on Signalsmith Stretch. It shifts by whole semitones up to `kMaxSemitones` (`CommandParser::kMaxPitch`) and keeps the speed and the formants, so the voice doesn't turn into a chipmunk.
+- `PitchShift` (`src/effects/PitchShift.hpp`) is the effect for `pitch <offset>`, built on Signalsmith Stretch. It shifts by whole semitones up to `kMaxSemitones` (`CommandParser::kMaxPitch`) and keeps the speed and the formants, so the voice doesn't turn into a chipmunk.
   - The shifted voice comes out `latency_samples()` late, which `kBlockMs` sets. Shorter windows turn low voices rough, so check a deep voice shifted down before shortening it. At 0 semitones the audio passes through untouched and on time, and turning the shift on or off crossfades over `kCrossfadeMs`.
   - Like `AdaptiveAgc`, it's built once and changed while it runs: `set_semitones()` and `reset()` can be called from any thread and are picked up at the next frame, so `create()` returns a `unique_ptr`. The library doesn't allocate on a pitch change, so `process()` applies it itself, without a lock. `reset()` is immediate, with no crossfade.
   - It's fed even while off, so turning it on carries on from the voice so far.
   - The library's header stays in `PitchShift.cpp`, behind `PitchShift::Stretcher`, so it isn't compiled into every file that includes the factory.
   - `CallPipeline` runs it on the partner's voice for `pitch <offset>`, as described below.
-- `src/dsp/AudioConversion.hpp` converts loaded audio toward the call's format. It runs at load time, off the RTP thread.
+- `src/audio/AudioConversion.hpp` converts loaded audio toward the call's format. It runs at load time, off the RTP thread.
   - `stereo_to_mono()` averages each left/right pair, so it can't clip, but it can be up to ~3dB quieter than the channels. It fails when the channels cancel out (one roughly the other upside down), judged by `kMaxDownmixLossDb`. Only stereo is supported.
   - `resample()` converts mono samples between sample rates with libsamplerate's best filter, which removes what's too high for the new rate instead of letting it fold back as noise. The same rate in and out returns a copy. The best filter is the slowest, and on long files the wait is noticeable, which matters if a sound is converted when its command arrives rather than in advance.
-- `src/dsp/MixingSampleLoader.hpp` loads WAV files with dr_wav into samples for the mixing effect. It's the only WAV reader, so don't parse WAV headers elsewhere.
+- `src/effects/MixingSampleLoader.hpp` loads WAV files with dr_wav into samples for the mixing effect. It's the only WAV reader, so don't parse WAV headers elsewhere.
   - `read_wav()` reads PCM at any rate, bit depth and channel count, and rejects codecs stored as WAV (A-law, µ-law, ADPCM) as well as float WAVs. Files longer than `kMaxWavDurationSec` are rejected before they're read.
   - `read_call_wav()` also requires the call's format.
   - `load_mixing_sample()` loads the sound for `mixing <object>`, `<object>.wav` from the folder it's given. It only looks up names in `CommandParser::kMixingObjects`, so a name can't reach a file outside that folder. The backend's folder is `MIXING_SOUNDS_DIR`, set in `CMakeLists.txt`.
   - `load_mixing_sample()` converts a file that isn't in the call's format: stereo is mixed down with `stereo_to_mono()` first, then another rate goes through `resample()`. Each step only runs when the file needs it. More than 2 channels are rejected. `read_call_wav()` stays strict on purpose, so a test clip in the wrong format fails instead of being converted.
   - `load_mixing_samples()` runs `load_mixing_sample()` for every mixing object. A sound that fails is left out with its error kept, and the rest still load. `main.cpp` calls it once at startup and logs the errors, so a command never reads a file or resamples during a call.
   - They read files and allocate, so keep them off the RTP thread.
-- `src/dsp/sounds/` holds one `<object>.wav` per mixing object. The mixer loops them under the call, so a new sound must be:
+- `src/effects/sounds/` holds one `<object>.wav` per mixing object. The mixer loops them under the call, so a new sound must be:
   - PCM, no longer than `kMaxWavDurationSec`, and best converted to the call's format (mono at `OpusTranscoder::kSampleRate`) with ffmpeg. The loader converts channels and rate itself, but resampling slows startup and a stereo mix-down can leave the sound quieter than the others.
   - As loud as the others. Compare integrated loudness (LUFS) with ffmpeg's `ebur128` filter, not RMS, since RMS overrates low rumble.
   - Free of clicks where it wraps from its end back to its start. Crossfade the end into the start if it isn't.
   - dr_wav's implementation is compiled once, in the `dr_wav` target that `CMakeLists.txt` generates, so `src/` only includes `dr_wav.h`.
-- Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/dsp/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
-- `CallPipeline` (`src/api/CallPipeline.hpp`) carries one direction of a call: decode, encode, and back into the same RTP packet. `Bridge` owns two, one per direction. Call effects go between the decode and the encode.
+- Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/audio/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
+- `CallPipeline` (`src/call/CallPipeline.hpp`) carries one direction of a call: decode, encode, and back into the same RTP packet. `Bridge` owns two, one per direction. Call effects go between the decode and the encode.
   - Each effect is built once with `make_effect_as`, starts off, and is never replaced. The pipeline owns each as its own type (`pitch_`, `agc_`, `mixer_`), since commands change them through their own setters while `process()` runs. `effects_` points at the same effects, in the order `process()` runs them on each frame. It's set in the constructor and never changes, so `process()` runs it without a lock. `CallPipelineTests.cpp` checks the order:
     1. `PitchShift` shifts the partner's voice for the listener (`pitch <offset>`). It's first, so the AGC levels the voice as it's heard, which makes up for upward shifts coming out quieter when the AGC is on. While off it passes the audio through untouched.
     2. `AdaptiveAgc` levels the partner's voice (`agc <level>`). It's before the mixer, so it levels only the voice. It also gets PTT's silence, which holds its gain, so it isn't reset after PTT.
@@ -112,10 +124,10 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - Automatic negotiation is off, because creating the channel would otherwise send the offer before everything is set up. `initialize_webrtc()` sends it last.
   - `PeerConnection` objects are reused for the user's next call, but the channel isn't. It gets its own copies of the callbacks, so a late event can't reach the next call.
   - `send_control_message()` must run on the io executor. It drops the message if the channel isn't open.
-- `STTHandler` (`src/api/STTHandler.hpp`) turns PTT clips into transcripts, for several users at the same time. It loads the grammar once, builds `kNumWorkers` workers at startup and runs them through one `STTQueue`. `transcribe_async()` is the only way in, so no clip skips the queue.
-  - `STTWorker` (`src/api/STTWorker.hpp`) transcribes one clip at a time: noise suppression, then Whisper with its VAD. It isn't thread-safe. Each worker has its own Whisper context, so each one adds a full copy of the model to memory. Workers share only the grammar, which is only read.
+- `STTHandler` (`src/stt/STTHandler.hpp`) turns PTT clips into transcripts, for several users at the same time. It loads the grammar once, builds `kNumWorkers` workers at startup and runs them through one `STTQueue`. `transcribe_async()` is the only way in, so no clip skips the queue.
+  - `STTWorker` (`src/stt/STTWorker.hpp`) transcribes one clip at a time: noise suppression, then Whisper with its VAD. It isn't thread-safe. Each worker has its own Whisper context, so each one adds a full copy of the model to memory. Workers share only the grammar, which is only read.
   - Keep `flash_attn` off in `STTWorker::create()`. With it on, leftovers from the previous clip can change a transcript, so one user's audio could make another user's command fail.
-  - `STTQueue` (`src/api/STTQueue.hpp`) shares the workers between sessions, with one thread per worker. Each session has its own queue, and the sessions wait in one line. After each clip, a session with more waiting goes to the back of the line, so nobody holds up the others.
+  - `STTQueue` (`src/stt/STTQueue.hpp`) shares the workers between sessions, with one thread per worker. Each session has its own queue, and the sessions wait in one line. After each clip, a session with more waiting goes to the back of the line, so nobody holds up the others.
   - Only one clip per session is transcribed at a time, and the next one waits until the previous callback returns. That keeps a user's commands in order, so callbacks must hand their work over quickly, like `Coordinator` does by posting to the io executor.
   - Don't replace the queue with a `boost::asio::strand` per session. A strand keeps the order, but runs its whole backlog before giving the thread back.
   - A session can have up to `kMaxWaitingClips` waiting. A clip over that is refused right away with `kTooManyWaiting`, which the user gets as an error `stt_result`. The waiting clips are never dropped, since skipping a command would change the user's final effects.
@@ -135,7 +147,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - The speaker's effects live in their incoming pipeline (`CallPipeline::effect_state()`). After each command that reaches it, `Coordinator` sends only the speaker an `effects_update` with their full state and the pipeline's refusal, if any, which is meant for them. Each user also gets one when their control channel opens. A command that never reaches a pipeline (the call ended, or it has no pipeline) is a backend problem, so it stays in the logs.
 - `grammars/commands.gbnf` (strict) and `commands-flexible.gbnf` limit what Whisper can output. `main.cpp` picks which one is used.
 - **When the vocabulary changes, keep these in sync:**
-  - New mixing object: add it to `CommandParser::kMixingObjects` and both `.gbnf` files, and add its sound as `src/dsp/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.
+  - New mixing object: add it to `CommandParser::kMixingObjects` and both `.gbnf` files, and add its sound as `src/effects/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.
   - New command or changed limit: update the parser, `CommandRouter`, `CallPipeline::apply_command()` (and `reset_effects()` for a new effect), both `.gbnf` files, and the hardcoded example lines in `CommandParser::whisper_prompt()`. `CommandRouter` takes new mixing objects from `kMixingObjects` on its own.
 
 ## Do not edit

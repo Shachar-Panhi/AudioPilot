@@ -1,7 +1,7 @@
 #include "WavLoader.hpp"
-#include "api/OpusTranscoder.hpp"
-#include "dsp/Agc.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
+#include "effects/Agc.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -16,12 +16,12 @@
 #include <vector>
 
 using Catch::Matchers::WithinRel;
-using CAM::DSP::Agc;
-using CAM::DSP::rms;
+using CAM::Audio::rms;
+using CAM::Effects::Agc;
 
 namespace {
     // the live path hands effects one 20ms frame at a time
-    constexpr auto kFrameSize = static_cast<size_t>(CAM::API::OpusTranscoder::kFrameSize);
+    constexpr auto kFrameSize = static_cast<size_t>(CAM::Audio::OpusTranscoder::kFrameSize);
 
     // each clip has the same command said quietly, then loudly
     constexpr std::array<std::string_view, 4> kQuietLoudClips = {

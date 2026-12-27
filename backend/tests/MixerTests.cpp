@@ -1,5 +1,5 @@
-#include "dsp/Mixer.hpp"
-#include "dsp/MixingSampleLoader.hpp"
+#include "effects/Mixer.hpp"
+#include "effects/MixingSampleLoader.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -18,8 +18,8 @@
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
-using CAM::DSP::Mixer;
-using CAM::DSP::MixingSamples;
+using CAM::Effects::Mixer;
+using CAM::Effects::MixingSamples;
 
 namespace {
     // values well under the knee, so soft clipping leaves them alone and sums can be compared exactly

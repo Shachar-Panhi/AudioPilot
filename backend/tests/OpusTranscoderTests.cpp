@@ -1,6 +1,6 @@
 #include "WavLoader.hpp"
-#include "api/OpusTranscoder.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -15,8 +15,8 @@
 #include <utility>
 #include <vector>
 
-using CAM::API::OpusTranscoder;
-using CAM::DSP::rms;
+using CAM::Audio::OpusTranscoder;
+using CAM::Audio::rms;
 
 namespace {
     using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;

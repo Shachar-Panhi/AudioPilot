@@ -187,22 +187,24 @@ foreach(optimised_target IN ITEMS whisper ggml ggml-base ggml-cpu ggml-vulkan gg
     endif()
 endforeach()
 # Stretch is header-only, so it's compiled in the one file that includes it instead of a target of its own
-set_source_files_properties("src/dsp/PitchShift.cpp" PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+set_source_files_properties("src/effects/PitchShift.cpp" PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
 
 find_package(OpenSSL REQUIRED)
 
 # everything except main.cpp, so the server and the unit tests link the same code
-add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSession.cpp"
-"src/api/HttpSession.cpp" "src/api/WebsocketManager.cpp" "src/api/coordinator.cpp"
-"src/api/HttpRouter.cpp"
-"src/api/PeerConnection.cpp" "src/api/PeerConnectionManager.cpp" "src/ThirdParty/RtpCpp/SmallVector.cpp"
-"src/api/Bridge.cpp" "src/api/BridgeManager.cpp" "src/api/CallPipeline.cpp"
-"src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/STTWorker.cpp"
-"src/api/STTQueue.cpp" "src/api/NoiseSuppressor.cpp"
-"src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp" "src/api/CommandRouter.cpp"
-"src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
-"src/dsp/MixingSampleLoader.cpp" "src/dsp/Mixer.cpp" "src/dsp/AudioConversion.cpp" "src/dsp/PitchShift.cpp"
-"${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
+add_library(audiopilot_core STATIC
+    "src/api/Listener.cpp" "src/api/WebsocketSession.cpp" "src/api/HttpSession.cpp" "src/api/WebsocketManager.cpp"
+    "src/api/coordinator.cpp" "src/api/HttpRouter.cpp"
+    "src/call/Bridge.cpp" "src/call/BridgeManager.cpp" "src/call/CallPipeline.cpp" "src/call/PTTHandler.cpp"
+    "src/webrtc/PeerConnection.cpp" "src/webrtc/PeerConnectionManager.cpp"
+    "src/stt/STTHandler.cpp" "src/stt/STTWorker.cpp" "src/stt/STTQueue.cpp"
+    "src/commands/CommandParser.cpp" "src/commands/CommandGrammar.cpp" "src/commands/CommandRouter.cpp"
+    "src/effects/Agc.cpp" "src/effects/AdaptiveAgc.cpp" "src/effects/EffectFactory.cpp"
+    "src/effects/MixingSampleLoader.cpp" "src/effects/Mixer.cpp" "src/effects/PitchShift.cpp"
+    "src/audio/OpusTranscoder.cpp" "src/audio/NoiseSuppressor.cpp" "src/audio/VoiceActivityDetector.cpp"
+    "src/audio/AudioConversion.cpp"
+    "src/ThirdParty/RtpCpp/SmallVector.cpp"
+    "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
 # whisper.cpp's GBNF parser is in its examples, not the library
 target_include_directories(audiopilot_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src" "${whisper_SOURCE_DIR}/examples")
@@ -227,7 +229,7 @@ target_link_libraries(audiopilot_core PUBLIC
 
 set(COMMAND_GRAMMAR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/grammars")
 # the sounds "mixing <object>" plays, one <object>.wav per CommandParser::kMixingObjects
-set(MIXING_SOUNDS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/sounds")
+set(MIXING_SOUNDS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/effects/sounds")
 
 add_executable(backend "src/main.cpp")
 target_link_libraries(backend PRIVATE audiopilot_core)

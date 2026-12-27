@@ -1,4 +1,4 @@
-#include "api/CommandParser.hpp"
+#include "commands/CommandParser.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-using CAM::API::CommandParser;
+using CAM::Commands::CommandParser;
 
 namespace {
     // the prompt's sentences, minus the lead-in. "A. B. C." -> {"A.", "B.", "C."}

@@ -1,4 +1,4 @@
-#include "api/STTWorker.hpp"
+#include "stt/STTWorker.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -7,7 +7,7 @@
 #include <fstream>
 
 using Catch::Matchers::ContainsSubstring;
-using CAM::API::STTWorker;
+using CAM::STT::STTWorker;
 
 // transcribing needs a Whisper model, so only the ways create() can fail are tested here
 

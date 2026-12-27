@@ -1,6 +1,6 @@
-#include "api/OpusTranscoder.hpp"
-#include "dsp/AudioConversion.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioConversion.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -15,14 +15,14 @@
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
-using CAM::DSP::resample;
-using CAM::DSP::rms;
-using CAM::DSP::stereo_to_mono;
-using CAM::DSP::to_db;
+using CAM::Audio::resample;
+using CAM::Audio::rms;
+using CAM::Audio::stereo_to_mono;
+using CAM::Audio::to_db;
 
 namespace {
     // a second of audio at the call's rate
-    constexpr auto kFrames = static_cast<size_t>(CAM::API::OpusTranscoder::kSampleRate);
+    constexpr auto kFrames = static_cast<size_t>(CAM::Audio::OpusTranscoder::kSampleRate);
     constexpr float kAmplitude = 0.25F;
 
     // fixed seed so every run sees the same noise
@@ -56,7 +56,7 @@ namespace {
         return result;
     }
 
-    constexpr auto kCallRate = static_cast<std::uint32_t>(CAM::API::OpusTranscoder::kSampleRate);
+    constexpr auto kCallRate = static_cast<std::uint32_t>(CAM::Audio::OpusTranscoder::kSampleRate);
     // common rates for downloaded sounds
     constexpr std::uint32_t kStudioRate = 48000;
     constexpr std::uint32_t kCdRate = 44100;
@@ -128,7 +128,7 @@ TEST_CASE("Normal stereo keeps its level within 3dB", "[AudioConversion]") {
     }
 
     SECTION("channels that partly pull against each other still load") {
-        // a third of the left channel, upside down: ~6.5dB lost, more than any recording in src/dsp/sounds
+        // a third of the left channel, upside down: ~6.5dB lost, more than any recording in src/effects/sounds
         const auto mono = stereo_to_mono(interleave(left, scaled(left, -0.3F)));
         REQUIRE(mono);
     }

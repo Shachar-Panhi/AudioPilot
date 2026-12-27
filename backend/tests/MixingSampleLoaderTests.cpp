@@ -1,7 +1,7 @@
 #include "WavLoader.hpp"
-#include "api/CommandParser.hpp"
-#include "api/OpusTranscoder.hpp"
-#include "dsp/MixingSampleLoader.hpp"
+#include "audio/OpusTranscoder.hpp"
+#include "commands/CommandParser.hpp"
+#include "effects/MixingSampleLoader.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -21,17 +21,17 @@
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
-using CAM::DSP::kMaxWavDurationSec;
-using CAM::DSP::load_mixing_sample;
-using CAM::DSP::load_mixing_samples;
-using CAM::DSP::read_call_wav;
-using CAM::DSP::read_wav;
+using CAM::Effects::kMaxWavDurationSec;
+using CAM::Effects::load_mixing_sample;
+using CAM::Effects::load_mixing_samples;
+using CAM::Effects::read_call_wav;
+using CAM::Effects::read_wav;
 
 namespace {
     namespace FS = std::filesystem;
 
-    constexpr auto kCallRate = static_cast<std::uint32_t>(CAM::API::OpusTranscoder::kSampleRate);
-    constexpr auto kCallChannels = static_cast<std::uint32_t>(CAM::API::OpusTranscoder::kChannels);
+    constexpr auto kCallRate = static_cast<std::uint32_t>(CAM::Audio::OpusTranscoder::kSampleRate);
+    constexpr auto kCallChannels = static_cast<std::uint32_t>(CAM::Audio::OpusTranscoder::kChannels);
 
     // a fresh folder for one test case's files. each case gets its own, since ctest runs them as separate processes
     FS::path scratch_dir(std::string_view name) {
@@ -208,7 +208,7 @@ TEST_CASE("read_call_wav only accepts the call's format", "[MixingSampleLoader]"
 }
 
 TEST_CASE("Every mixing object has a sound that loads", "[MixingSampleLoader]") {
-    for (const auto name : CAM::API::CommandParser::kMixingObjects) {
+    for (const auto name : CAM::Commands::CommandParser::kMixingObjects) {
         CAPTURE(name);
         const auto sound = load_mixing_sample(MIXING_SOUNDS_DIR, name);
         CHECK(sound);
@@ -218,7 +218,7 @@ TEST_CASE("Every mixing object has a sound that loads", "[MixingSampleLoader]") 
 
 TEST_CASE("load_mixing_sample reads <name>.wav from the folder it's given", "[MixingSampleLoader]") {
     const auto dir = scratch_dir("mixing_sample");
-    const auto name = CAM::API::CommandParser::kMixingObjects.front();
+    const auto name = CAM::Commands::CommandParser::kMixingObjects.front();
     const auto file = dir / std::format("{}.wav", name);
 
     SECTION("a file in the call's format") {
@@ -235,7 +235,7 @@ TEST_CASE("load_mixing_sample reads <name>.wav from the folder it's given", "[Mi
 
 TEST_CASE("load_mixing_sample converts other formats to the call's", "[MixingSampleLoader]") {
     const auto dir = scratch_dir("mixing_conversion");
-    const auto name = CAM::API::CommandParser::kMixingObjects.front();
+    const auto name = CAM::Commands::CommandParser::kMixingObjects.front();
     const auto file = dir / std::format("{}.wav", name);
     // a common rate for downloaded sounds
     constexpr std::uint32_t kStudioRate = 48000;
@@ -278,7 +278,7 @@ TEST_CASE("load_mixing_sample converts other formats to the call's", "[MixingSam
 }
 
 TEST_CASE("load_mixing_sample only looks up mixing objects", "[MixingSampleLoader]") {
-    const auto name = std::string(CAM::API::CommandParser::kMixingObjects.front());
+    const auto name = std::string(CAM::Commands::CommandParser::kMixingObjects.front());
 
     // the last two point at the real sound through the path, which mustn't work
     const std::vector<std::string> bad_names = {"", "dog", "../sounds/" + name,
@@ -307,8 +307,8 @@ TEST_CASE("Every recorded test clip loads in the call's format", "[MixingSampleL
 TEST_CASE("load_mixing_samples loads every mixing sound from the backend's folder", "[MixingSampleLoader]") {
     const auto samples = load_mixing_samples(MIXING_SOUNDS_DIR);
     CHECK(samples.errors_.empty());
-    REQUIRE(samples.sounds_.size() == CAM::API::CommandParser::kMixingObjects.size());
-    for (const auto name : CAM::API::CommandParser::kMixingObjects) {
+    REQUIRE(samples.sounds_.size() == CAM::Commands::CommandParser::kMixingObjects.size());
+    for (const auto name : CAM::Commands::CommandParser::kMixingObjects) {
         CAPTURE(name);
         const auto found = samples.sounds_.find(name);
         REQUIRE(found != samples.sounds_.end());
@@ -319,8 +319,8 @@ TEST_CASE("load_mixing_samples loads every mixing sound from the backend's folde
 
 TEST_CASE("A sound that doesn't load is left out, and the rest still load", "[MixingSampleLoader]") {
     const auto dir = scratch_dir("mixing_samples");
-    const auto loads = CAM::API::CommandParser::kMixingObjects.front();
-    const auto broken = CAM::API::CommandParser::kMixingObjects.back();
+    const auto loads = CAM::Commands::CommandParser::kMixingObjects.front();
+    const auto broken = CAM::Commands::CommandParser::kMixingObjects.back();
     write_wav(dir / std::format("{}.wav", loads), call_format(), pcm16({16384, -16384}));
     {
         std::ofstream not_a_wav(dir / std::format("{}.wav", broken));
@@ -332,6 +332,6 @@ TEST_CASE("A sound that doesn't load is left out, and the rest still load", "[Mi
     REQUIRE(samples.sounds_.size() == 1);
     REQUIRE(samples.sounds_.contains(loads));
     CHECK(*samples.sounds_.at(loads) == std::vector<float>{0.5F, -0.5F});
-    CHECK(samples.errors_.size() == CAM::API::CommandParser::kMixingObjects.size() - 1);
+    CHECK(samples.errors_.size() == CAM::Commands::CommandParser::kMixingObjects.size() - 1);
     CHECK(std::ranges::any_of(samples.errors_, [&](const std::string& error) { return error.contains(broken); }));
 }

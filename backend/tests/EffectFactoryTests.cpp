@@ -1,12 +1,12 @@
-#include "api/OpusTranscoder.hpp"
-#include "dsp/AdaptiveAgc.hpp"
-#include "dsp/Agc.hpp"
-#include "dsp/AudioMetrics.hpp"
-#include "dsp/Effect.hpp"
-#include "dsp/EffectFactory.hpp"
-#include "dsp/Mixer.hpp"
-#include "dsp/MixingSampleLoader.hpp"
-#include "dsp/PitchShift.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
+#include "effects/AdaptiveAgc.hpp"
+#include "effects/Agc.hpp"
+#include "effects/Effect.hpp"
+#include "effects/EffectFactory.hpp"
+#include "effects/Mixer.hpp"
+#include "effects/MixingSampleLoader.hpp"
+#include "effects/PitchShift.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -18,20 +18,20 @@
 #include <vector>
 
 using Catch::Matchers::WithinRel;
-using CAM::DSP::AdaptiveAgc;
-using CAM::DSP::Agc;
-using CAM::DSP::Effect;
-using CAM::DSP::EffectSettings;
-using CAM::DSP::EffectType;
-using CAM::DSP::make_effect;
-using CAM::DSP::make_effect_as;
-using CAM::DSP::Mixer;
-using CAM::DSP::MixingSamples;
-using CAM::DSP::PitchShift;
-using CAM::DSP::rms;
+using CAM::Audio::rms;
+using CAM::Effects::AdaptiveAgc;
+using CAM::Effects::Agc;
+using CAM::Effects::Effect;
+using CAM::Effects::EffectSettings;
+using CAM::Effects::EffectType;
+using CAM::Effects::make_effect;
+using CAM::Effects::make_effect_as;
+using CAM::Effects::Mixer;
+using CAM::Effects::MixingSamples;
+using CAM::Effects::PitchShift;
 
 namespace {
-    constexpr auto kFrameSize = static_cast<size_t>(CAM::API::OpusTranscoder::kFrameSize);
+    constexpr auto kFrameSize = static_cast<size_t>(CAM::Audio::OpusTranscoder::kFrameSize);
 
     template <typename Settings>
     std::unique_ptr<Effect> build(const Settings& settings) {

@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "dsp/MixingSampleLoader.hpp"
+#include "effects/MixingSampleLoader.hpp"
 
 namespace CAM::Tests {
 
@@ -18,7 +18,7 @@ namespace CAM::Tests {
     // reads a clip as float samples in [-1, 1], through the same dr_wav reader the backend uses.
     // fails unless the clip is PCM, mono, at OpusTranscoder::kSampleRate
     inline std::expected<std::vector<float>, std::string> load_wav(const std::filesystem::path& path) {
-        return DSP::read_call_wav(path);
+        return Effects::read_call_wav(path);
     }
 
 } // namespace CAM::Tests

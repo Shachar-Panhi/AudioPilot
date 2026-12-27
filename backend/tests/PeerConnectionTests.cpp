@@ -1,6 +1,6 @@
-#include "api/PeerConnection.hpp"
 #include "api/types.hpp"
 #include "utils/JsonUtils.hpp"
+#include "webrtc/PeerConnection.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -10,8 +10,8 @@
 #include <memory>
 #include <string>
 
-using CAM::API::PeerConnection;
 using CAM::API::SdpOfferPacket;
+using CAM::WebRTC::PeerConnection;
 
 namespace {
     // only reached when a test fails, so a missing offer fails instead of hanging

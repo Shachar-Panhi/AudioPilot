@@ -1,5 +1,5 @@
-#include "api/CommandParser.hpp"
-#include "api/CommandRouter.hpp"
+#include "commands/CommandParser.hpp"
+#include "commands/CommandRouter.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -9,13 +9,13 @@
 #include <string_view>
 #include <variant>
 
-using CAM::API::CommandParser;
-using CAM::API::CommandRouter;
-using CAM::API::EffectCommand;
-using CAM::API::ResetEffects;
-using CAM::API::SetAgc;
-using CAM::API::SetMixing;
-using CAM::API::SetPitch;
+using CAM::Commands::CommandParser;
+using CAM::Commands::CommandRouter;
+using CAM::Commands::EffectCommand;
+using CAM::Commands::ResetEffects;
+using CAM::Commands::SetAgc;
+using CAM::Commands::SetMixing;
+using CAM::Commands::SetPitch;
 
 namespace {
     // what CommandParser makes of a spoken form, so these tests follow its output instead of a copy of it

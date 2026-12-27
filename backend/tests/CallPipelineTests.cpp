@@ -1,10 +1,10 @@
 #include "ThirdParty/RtpCpp/RtpPacket.hpp"
 #include "WavLoader.hpp"
-#include "api/CallPipeline.hpp"
-#include "api/CommandParser.hpp"
-#include "api/OpusTranscoder.hpp"
-#include "api/PeerConnection.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
+#include "call/CallPipeline.hpp"
+#include "commands/CommandParser.hpp"
+#include "webrtc/PeerConnection.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -28,14 +28,14 @@
 #include <utility>
 #include <vector>
 
-using CAM::API::CallPipeline;
-using CAM::API::CommandParser;
-using CAM::API::SetAgc;
-using CAM::API::SetMixing;
-using CAM::API::SetPitch;
-using CAM::API::OpusTranscoder;
-using CAM::API::PeerConnection;
-using CAM::DSP::rms;
+using CAM::Call::CallPipeline;
+using CAM::Commands::CommandParser;
+using CAM::Commands::SetAgc;
+using CAM::Commands::SetMixing;
+using CAM::Commands::SetPitch;
+using CAM::Audio::OpusTranscoder;
+using CAM::WebRTC::PeerConnection;
+using CAM::Audio::rms;
 
 namespace {
     using Frame = std::array<float, OpusTranscoder::kDecodedPacketSize>;
@@ -98,7 +98,8 @@ namespace {
         return std::move(*transcoder);
     }
 
-    std::unique_ptr<CallPipeline> make_pipeline(std::shared_ptr<const CAM::DSP::MixingSamples> mixing_samples = nullptr) {
+    std::unique_ptr<CallPipeline>
+    make_pipeline(std::shared_ptr<const CAM::Effects::MixingSamples> mixing_samples = nullptr) {
         auto pipeline = CallPipeline::create("test", std::move(mixing_samples));
         REQUIRE(pipeline);
         return std::move(*pipeline);
@@ -108,7 +109,7 @@ namespace {
     class TestCall {
     public:
         TestCall() = default;
-        explicit TestCall(std::shared_ptr<const CAM::DSP::MixingSamples> mixing_samples)
+        explicit TestCall(std::shared_ptr<const CAM::Effects::MixingSamples> mixing_samples)
             : pipeline_(make_pipeline(std::move(mixing_samples))) {}
 
         // sends the payload as the next packet, checks that only the payload changed, and returns what the partner hears
@@ -147,7 +148,7 @@ namespace {
         uint16_t next_sequence() { return sequence_++; }
 
         // like a voice command from the listener, who hears this call
-        std::expected<void, std::string> apply(const CAM::API::EffectCommand& command) {
+        std::expected<void, std::string> apply(const CAM::Commands::EffectCommand& command) {
             return pipeline_->apply_command(command);
         }
 
@@ -344,13 +345,13 @@ TEST_CASE("The pipeline knows whose voice it carries", "[CallPipeline]") {
 }
 
 TEST_CASE("A new pipeline has every effect off", "[CallPipeline]") {
-    CHECK(make_pipeline()->effect_state() == CAM::API::EffectState{});
+    CHECK(make_pipeline()->effect_state() == CAM::Call::EffectState{});
 }
 
 TEST_CASE("A refused command leaves the effects as they were", "[CallPipeline]") {
     auto pipeline = make_pipeline();
     const auto before = pipeline->effect_state();
-    REQUIRE_FALSE(pipeline->apply_command(CAM::API::SetMixing{.object_ = "rain"}).has_value());
+    REQUIRE_FALSE(pipeline->apply_command(CAM::Commands::SetMixing{.object_ = "rain"}).has_value());
     CHECK(pipeline->effect_state() == before);
 }
 
@@ -362,7 +363,7 @@ namespace {
             FAIL(clip.error());
         }
         clip->resize(clip->size() - (clip->size() % kFrameSize));
-        const float factor = peak / CAM::DSP::peak(*clip);
+        const float factor = peak / CAM::Audio::peak(*clip);
         std::ranges::transform(*clip, clip->begin(), [factor](float sample) { return sample * factor; });
         return std::move(*clip);
     }
@@ -531,7 +532,7 @@ TEST_CASE("The partner's voice is heard at the pitch asked for, and at its own a
 TEST_CASE("The AGC levels the shifted voice, so it isn't heard quieter than the unshifted one", "[CallPipeline]") {
     // loud enough that the AGC can raise even the shifted voice without reaching Agc::kMaxGain
     const auto input = speech(0.2F);
-    const auto heard_with = [&input](std::initializer_list<CAM::API::EffectCommand> commands) {
+    const auto heard_with = [&input](std::initializer_list<CAM::Commands::EffectCommand> commands) {
         TestCall call;
         for (const auto& command : commands) {
             REQUIRE(call.apply(command).has_value());
@@ -575,8 +576,8 @@ namespace {
         return std::make_shared<const std::vector<float>>(std::move(sound));
     }
 
-    std::shared_ptr<const CAM::DSP::MixingSamples> test_sounds() {
-        auto samples = std::make_shared<CAM::DSP::MixingSamples>();
+    std::shared_ptr<const CAM::Effects::MixingSamples> test_sounds() {
+        auto samples = std::make_shared<CAM::Effects::MixingSamples>();
         samples->sounds_.emplace("rain", tone_sound({kLoudRain, kQuietRain}));
         samples->sounds_.emplace("wind", tone_sound({kWind}));
         return samples;
@@ -590,7 +591,9 @@ namespace {
     // a call with the test sounds, where the partner sends steady audio or digital silence
     class MixingCall {
     public:
-        std::expected<void, std::string> apply(const CAM::API::EffectCommand& command) { return call_.apply(command); }
+        std::expected<void, std::string> apply(const CAM::Commands::EffectCommand& command) {
+            return call_.apply(command);
+        }
 
         // what the listener hears over `frames` frames of the partner's audio, leaving out the first two, which the
         // codec blurs with what came before
@@ -731,9 +734,9 @@ TEST_CASE("Mixing, pitch and reset commands can arrive from another thread while
     float heard = 0.0F;
     {
         const std::jthread controller([&call, &refused](const std::stop_token& stop) {
-            const std::array<CAM::API::EffectCommand, 5> commands = {
+            const std::array<CAM::Commands::EffectCommand, 5> commands = {
                 SetMixing{.object_ = "rain"}, SetPitch{.semitones_ = CommandParser::kMaxPitch}, SetMixing{.object_ = "wind"},
-                SetPitch{.semitones_ = -CommandParser::kMaxPitch}, CAM::API::ResetEffects{}};
+                SetPitch{.semitones_ = -CommandParser::kMaxPitch}, CAM::Commands::ResetEffects{}};
             for (size_t step = 0; !stop.stop_requested(); step = (step + 1) % commands.size()) {
                 refused += call.apply(commands.at(step)).has_value() ? 0 : 1;
             }
@@ -754,14 +757,14 @@ TEST_CASE("reset turns every effect off", "[CallPipeline]") {
     REQUIRE(pipeline->effect_state().mixing_.has_value());
     REQUIRE(pipeline->effect_state().pitch_.has_value());
 
-    REQUIRE(pipeline->apply_command(CAM::API::ResetEffects{}).has_value());
-    CHECK(pipeline->effect_state() == CAM::API::EffectState{});
+    REQUIRE(pipeline->apply_command(CAM::Commands::ResetEffects{}).has_value());
+    CHECK(pipeline->effect_state() == CAM::Call::EffectState{});
 }
 
 TEST_CASE("reset with nothing on changes nothing", "[CallPipeline]") {
     auto pipeline = make_pipeline(test_sounds());
-    REQUIRE(pipeline->apply_command(CAM::API::ResetEffects{}).has_value());
-    CHECK(pipeline->effect_state() == CAM::API::EffectState{});
+    REQUIRE(pipeline->apply_command(CAM::Commands::ResetEffects{}).has_value());
+    CHECK(pipeline->effect_state() == CAM::Call::EffectState{});
 }
 
 TEST_CASE("After reset the sound stops", "[CallPipeline]") {
@@ -769,7 +772,7 @@ TEST_CASE("After reset the sound stops", "[CallPipeline]") {
     REQUIRE(call.apply(SetMixing{.object_ = "rain"}).has_value());
     REQUIRE(sounds_like_loud_rain(call.hear_partner(5)));
 
-    REQUIRE(call.apply(CAM::API::ResetEffects{}).has_value());
+    REQUIRE(call.apply(CAM::Commands::ResetEffects{}).has_value());
     // only the partner's own audio is left
     CHECK(call.hear_partner(10) < kPartnerAmplitude);
 }
@@ -779,7 +782,7 @@ TEST_CASE("After reset the partner's voice is at its own pitch again", "[CallPip
     REQUIRE(call.apply(SetPitch{.semitones_ = CommandParser::kMaxPitch}).has_value());
     REQUIRE(heard_shifted(call.send_tone(kSettleFrames), CommandParser::kMaxPitch));
 
-    REQUIRE(call.apply(CAM::API::ResetEffects{}).has_value());
+    REQUIRE(call.apply(CAM::Commands::ResetEffects{}).has_value());
     CHECK(heard_shifted(call.send_tone(kSettleFrames), 0));
 }
 
@@ -796,7 +799,7 @@ TEST_CASE("After reset the AGC is back to unity at once, where agc 0 fades there
 
     // what the listener hears of that moment right after the command, once the AGC has settled on a full boost.
     // the first frame is left out, since the codec blurs it with what came before
-    const auto heard_right_after = [&](std::optional<CAM::API::EffectCommand> command) {
+    const auto heard_right_after = [&](std::optional<CAM::Commands::EffectCommand> command) {
         TestCall call;
         if (command) {
             REQUIRE(call.apply(SetAgc{.level_ = CommandParser::kMaxAgc}).has_value());
@@ -810,7 +813,7 @@ TEST_CASE("After reset the AGC is back to unity at once, where agc 0 fades there
     };
 
     const float never_on = heard_right_after(std::nullopt);
-    const float after_reset = heard_right_after(CAM::API::ResetEffects{});
+    const float after_reset = heard_right_after(CAM::Commands::ResetEffects{});
     const float after_agc_0 = heard_right_after(SetAgc{.level_ = 0});
     CHECK_THAT(after_reset, Catch::Matchers::WithinRel(never_on, 0.15F));
     CHECK(after_agc_0 > never_on * 1.3F);
