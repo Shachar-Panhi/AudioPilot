@@ -119,25 +119,6 @@ namespace CAM::API {
         });
     }
 
-    void Bridge::set_ptt(const std::string& session_id, bool active) {
-        const bool is_peer1 = (session_id == session1_id_);
-        const bool is_peer2 = (session_id == session2_id_);
-        if (!is_peer1 && !is_peer2) {
-            return;
-        }
-
-        auto& handler = is_peer1 ? ptt_handler1_ : ptt_handler2_;
-        if (!handler) {
-            return;
-        }
-
-        if (active) {
-            handler->start();
-        } else {
-            handler->stop();
-        }
-    }
-
     CallPipeline* Bridge::incoming_pipeline(const std::string& session_id) {
         // pipelines are named after whose voice they carry, so a user's incoming one is their partner's
         if (session_id == session1_id_) {

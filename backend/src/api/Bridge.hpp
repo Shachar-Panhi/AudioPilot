@@ -35,8 +35,6 @@ namespace CAM::API {
         const std::string& get_session1() const;
         const std::string& get_session2() const;
 
-        void set_ptt(const std::string& session_id, bool active);
-
         // the pipeline carrying the partner's voice to this user, which their commands change. nullptr if they
         // aren't in this call or it has no pipeline
         [[nodiscard]] CallPipeline* incoming_pipeline(const std::string& session_id);

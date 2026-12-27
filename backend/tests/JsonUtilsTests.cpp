@@ -10,8 +10,8 @@ using CAM::API::ConnectionPacket;
 using CAM::API::EffectsUpdatePacket;
 using CAM::API::HttpCallRequest;
 using CAM::API::HttpEndCallRequest;
-using CAM::API::HttpPttRequest;
 using CAM::API::IceOfferPacket;
+using CAM::API::PttPacket;
 using CAM::API::SdpOfferPacket;
 using CAM::API::SttResultPacket;
 using CAM::Utils::parse_json;
@@ -81,16 +81,6 @@ TEST_CASE("HTTP request bodies from the frontend parse", "[JsonUtils]") {
         REQUIRE(request);
         CHECK(request->session_id == "a");
     }
-
-    SECTION("/api/ptt") {
-        const auto start = parse_json<HttpPttRequest>(R"({"session_id":"a","active":true})");
-        REQUIRE(start);
-        CHECK(start->active);
-
-        const auto stop = parse_json<HttpPttRequest>(R"({"session_id":"a","active":false})");
-        REQUIRE(stop);
-        CHECK_FALSE(stop->active);
-    }
 }
 
 TEST_CASE("ICE candidates parse with or without sdpMid", "[JsonUtils]") {
@@ -121,7 +111,7 @@ TEST_CASE("SDP and ICE packets can't be mistaken for each other", "[JsonUtils]")
 }
 
 TEST_CASE("Malformed JSON is an error", "[JsonUtils]") {
-    CHECK_FALSE(parse_json<HttpPttRequest>(""));
-    CHECK_FALSE(parse_json<HttpPttRequest>("not json"));
-    CHECK_FALSE(parse_json<HttpPttRequest>(R"({"session_id":"a","active":"yes"})"));
+    CHECK_FALSE(parse_json<PttPacket>(""));
+    CHECK_FALSE(parse_json<PttPacket>("not json"));
+    CHECK_FALSE(parse_json<PttPacket>(R"({"type":"ptt","active":"yes"})"));
 }

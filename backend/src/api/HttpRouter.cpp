@@ -38,9 +38,6 @@ namespace CAM::API {
             if (req.target() == "/api/end_call") {
                 return handle_end_call(req);
             }
-            if (req.target() == "/api/ptt") {
-                return handle_ptt(req);
-            }
         }
 
         return make_json_response(HTTP::status::bad_request,
@@ -131,22 +128,6 @@ namespace CAM::API {
 
         if (auto json_str = CAM::Utils::serialize_json(response); json_str && ws_manager_->contains(session_id)) {
             ws_manager_->get_session(session_id)->dispatch_message(json_str.value());
-        }
-
-        return make_json_response(HTTP::status::ok,
-            R"({"status":"success"})", req.version(), req.keep_alive());
-    }
-
-    HTTP::response<HTTP::string_body> HttpRouter::handle_ptt(const HTTP::request<HTTP::string_body>& req) {
-        auto body = CAM::Utils::parse_json<HttpPttRequest>(req.body());
-        if (!body) {
-            return make_json_response(HTTP::status::bad_request,
-                R"({"status":"invalid_body"})", req.version(), req.keep_alive());
-        }
-
-        if (!bridge_manager_->set_ptt(body->session_id, body->active)) {
-            return make_json_response(HTTP::status::not_found,
-                R"({"status":"not_in_call"})", req.version(), req.keep_alive());
         }
 
         return make_json_response(HTTP::status::ok,
