@@ -8,6 +8,7 @@ import {
   SttResultPacketSchema,
   EffectsUpdatePacketSchema,
   type EffectState,
+  type PttPacket,
   type LogMessage, 
   type MessageType 
 } from '../types';
@@ -29,6 +30,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
   const isMountedRef = useRef<boolean>(true);
   const wsRef = useRef<WebSocket | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const controlChannelRef = useRef<RTCDataChannel | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const micPromiseRef = useRef<Promise<void> | null>(null);
   const messageIdRef = useRef<number>(0);
@@ -52,6 +54,13 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
+    if (controlChannelRef.current) {
+      // closed along with the peer connection below
+      controlChannelRef.current.onopen = null;
+      controlChannelRef.current.onmessage = null;
+      controlChannelRef.current.onclose = null;
+      controlChannelRef.current = null;
+    }
     if (pcRef.current) {
       pcRef.current.close();
       pcRef.current = null;
@@ -74,32 +83,26 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     }
   }, []);
 
-  const sendPtt = useCallback(async (active: boolean) => {
-    if (!sessionIdRef.current || !isInCallRef.current) {
-      return;
-    }
-
-    try {
-      await axios.post(`${apiUrl}/api/ptt`, {
-        session_id: sessionIdRef.current,
-        active,
-      });
-      appendLog(
-        active ? 'PTT activated - audio is being buffered.' : 'PTT released - buffered audio sent.',
-        'system'
-      );
-    } catch (err: unknown) {
-      const errorMsg = axios.isAxiosError(err)
-        ? err.response?.data?.status || err.message
-        : String(err);
-      appendLog(`PTT ${active ? 'start' : 'stop'} failed: ${errorMsg}`, 'system');
+  const sendPtt = useCallback((active: boolean) => {
+    const channel = controlChannelRef.current;
+    // the channel opens a moment after the call starts
+    if (channel?.readyState !== 'open') {
+      appendLog(`PTT ${active ? 'start' : 'stop'} failed: the control channel isn't open.`, 'system');
 
       if (active) {
         pttActiveRef.current = false;
         setIsPttActive(false);
       }
+      return;
     }
-  }, [apiUrl, appendLog]);
+
+    const packet: PttPacket = { type: 'ptt', active };
+    channel.send(JSON.stringify(packet));
+    appendLog(
+      active ? 'PTT activated - audio is being buffered.' : 'PTT released - buffered audio sent.',
+      'system'
+    );
+  }, [appendLog]);
 
   const setPtt = useCallback((active: boolean) => {
     if (!sessionIdRef.current || !isInCallRef.current || pttActiveRef.current === active) {
@@ -116,13 +119,13 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
         pttStopTimerRef.current = null;
         return;
       }
-      void sendPtt(true);
+      sendPtt(true);
       return;
     }
 
     pttStopTimerRef.current = window.setTimeout(() => {
       pttStopTimerRef.current = null;
-      void sendPtt(false);
+      sendPtt(false);
     }, PTT_RELEASE_TAIL_MS);
   }, [sendPtt]);
 
@@ -173,6 +176,36 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     };
   }, [cleanupCall]);
 
+  const handleControlMessage = useCallback((data: string) => {
+    try {
+      const rawPacket = JSON.parse(data);
+
+      const sttParsed = SttResultPacketSchema.safeParse(rawPacket);
+      if (sttParsed.success) {
+        const { status, text, command } = sttParsed.data;
+        if (status === 'error') {
+          appendLog(`Voice command failed: ${text}`, 'system');
+        } else if (command) {
+          appendLog(`Voice command: ${command} (heard "${text}")`, 'received');
+        } else {
+          appendLog(text ? `Didn't catch a command (heard "${text}"). Please repeat.` : 'Voice command: no speech detected.', 'system');
+        }
+        return;
+      }
+
+      const effectsParsed = EffectsUpdatePacketSchema.safeParse(rawPacket);
+      if (effectsParsed.success) {
+        const { agc, pitch, mixing, error } = effectsParsed.data;
+        setEffects({ agc, pitch, mixing });
+        if (error) {
+          appendLog(`Couldn't apply the command: ${error}`, 'system');
+        }
+      }
+    } catch (err) {
+      appendLog(`Error processing control message: ${err}`, 'system');
+    }
+  }, [appendLog]);
+
   const initCall = useCallback(async () => {
     if (pcRef.current) {
       if (micPromiseRef.current) {
@@ -206,6 +239,19 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
       }
     };
 
+    // the server creates the control channel, since it's the one sending the offer
+    pc.ondatachannel = ({ channel }) => {
+      controlChannelRef.current = channel;
+      channel.onopen = () => {
+        appendLog('Control channel open.', 'system');
+      };
+      channel.onmessage = (event) => handleControlMessage(event.data);
+      channel.onclose = () => {
+        controlChannelRef.current = null;
+        appendLog('Control channel closed.', 'system');
+      };
+    };
+
     appendLog('Requesting microphone access...', 'system');
     const micPromise = navigator.mediaDevices.getUserMedia({ 
       // the browser's AGC off: the server levels each listener's incoming voice, and two AGCs in a row fight
@@ -224,7 +270,7 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
 
     micPromiseRef.current = micPromise;
     await micPromise;
-  }, [appendLog]);
+  }, [appendLog, handleControlMessage]);
 
   const connectToServer = useCallback(() => {
     if (wsRef.current) {
@@ -257,29 +303,6 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     ws.onmessage = async (event) => {
       try {
         const rawPacket = JSON.parse(event.data);
-
-        const sttParsed = SttResultPacketSchema.safeParse(rawPacket);
-        if (sttParsed.success) {
-          const { status, text, command } = sttParsed.data;
-          if (status === 'error') {
-            appendLog(`Voice command failed: ${text}`, 'system');
-          } else if (command) {
-            appendLog(`Voice command: ${command} (heard "${text}")`, 'received');
-          } else {
-            appendLog(text ? `Didn't catch a command (heard "${text}"). Please repeat.` : 'Voice command: no speech detected.', 'system');
-          }
-          return;
-        }
-
-        const effectsParsed = EffectsUpdatePacketSchema.safeParse(rawPacket);
-        if (effectsParsed.success) {
-          const { agc, pitch, mixing, error } = effectsParsed.data;
-          setEffects({ agc, pitch, mixing });
-          if (error) {
-            appendLog(`Couldn't apply the command: ${error}`, 'system');
-          }
-          return;
-        }
 
         const apiParsed = ApiResponsePacketSchema.safeParse(rawPacket);
         if (apiParsed.success && apiParsed.data.type === 'api_response') {

@@ -63,6 +63,8 @@ namespace CAM::API {
     void Bridge::setup_routing() {
         bind_peer_audio(peer1_, peer2_, ptt_handler1_, pipeline1_);
         bind_peer_audio(peer2_, peer1_, ptt_handler2_, pipeline2_);
+        bind_peer_ptt(peer1_, ptt_handler1_);
+        bind_peer_ptt(peer2_, ptt_handler2_);
     }
 
     void Bridge::bind_peer_audio(const std::weak_ptr<PeerConnection>& source_peer,
@@ -95,23 +97,26 @@ namespace CAM::API {
         });
     }
 
-    void Bridge::set_ptt(const std::string& session_id, bool active) {
-        const bool is_peer1 = (session_id == session1_id_);
-        const bool is_peer2 = (session_id == session2_id_);
-        if (!is_peer1 && !is_peer2) {
+    void Bridge::bind_peer_ptt(const std::weak_ptr<PeerConnection>& peer,
+                               const std::unique_ptr<PTTHandler>& ptt_handler) {
+        auto source = peer.lock();
+        if (!source || !ptt_handler) {
             return;
         }
 
-        auto& handler = is_peer1 ? ptt_handler1_ : ptt_handler2_;
-        if (!handler) {
-            return;
-        }
+        // the raw pointer is safe for the same reason as in bind_peer_audio
+        source->set_ptt_callback([weak_self = weak_from_this(), handler_ptr = ptt_handler.get()](bool active) {
+            auto self = weak_self.lock();
+            if (!self) {
+                return;
+            }
 
-        if (active) {
-            handler->start();
-        } else {
-            handler->stop();
-        }
+            if (active) {
+                handler_ptr->start();
+            } else {
+                handler_ptr->stop();
+            }
+        });
     }
 
     CallPipeline* Bridge::incoming_pipeline(const std::string& session_id) {

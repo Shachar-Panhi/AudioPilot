@@ -258,6 +258,7 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/CommandGrammarTests.cpp"
         "tests/CommandRouterTests.cpp"
         "tests/BridgeTests.cpp"
+        "tests/PeerConnectionTests.cpp"
         "tests/OpusTranscoderTests.cpp"
         "tests/STTWorkerTests.cpp"
         "tests/STTQueueTests.cpp"

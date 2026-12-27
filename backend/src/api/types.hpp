@@ -30,8 +30,9 @@ namespace CAM::API {
         std::string session_id;
     };
 
-    struct HttpPttRequest {
-        std::string session_id;
+    // sent over the control channel when the user presses or releases PTT
+    struct PttPacket {
+        std::string type; // no default, so a message without a type isn't taken for PTT
         bool active = false;
     };
 

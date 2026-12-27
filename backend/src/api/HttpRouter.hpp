@@ -26,7 +26,6 @@ namespace CAM::API {
         static HTTP::response<HTTP::string_body> handle_options(const HTTP::request<HTTP::string_body>& req);
         HTTP::response<HTTP::string_body> handle_call(const HTTP::request<HTTP::string_body>& req);
         HTTP::response<HTTP::string_body> handle_end_call(const HTTP::request<HTTP::string_body>& req);
-        HTTP::response<HTTP::string_body> handle_ptt(const HTTP::request<HTTP::string_body>& req);
 
         static HTTP::response<HTTP::string_body> make_json_response(HTTP::status status,
             const std::string& body, unsigned version, bool keep_alive);

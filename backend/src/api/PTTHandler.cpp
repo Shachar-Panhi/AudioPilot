@@ -30,6 +30,10 @@ namespace CAM::API {
 
     void PTTHandler::start() {
         std::lock_guard<std::mutex> lock(mutex_);
+        // a repeated start must not cut the recording that's already running
+        if (active_.load(std::memory_order_relaxed)) {
+            return;
+        }
         // keep the noise reference and the pre-roll. the pre-roll becomes the start of the command
         const size_t kept = std::min(audio_.size(), kNoiseReferenceSamples + kPreRollSamples);
         audio_.erase(audio_.begin(), audio_.end() - static_cast<std::ptrdiff_t>(kept));
@@ -161,12 +165,19 @@ namespace CAM::API {
                 session_id_,
                 std::move(audio_samples),
                 std::move(noise_reference),
-                [session_id = session_id_, on_transcript = on_transcript_](std::expected<STTHandler::Transcript, std::string> transcript_res) {
+                [session_id = session_id_, weak_call = std::weak_ptr(call_alive_),
+                 on_transcript = on_transcript_](std::expected<STTHandler::Transcript, std::string> transcript_res) {
                     if (transcript_res) {
                         spdlog::info("[{}] STT Transcription: \"{}\" (confidence {:.2f})", session_id,
                                      transcript_res->text, transcript_res->confidence);
                     } else {
                         spdlog::error("[{}] STT Failed: {}", session_id, transcript_res.error());
+                    }
+
+                    // the user may already be in a new call, which this command wasn't meant for
+                    if (weak_call.expired()) {
+                        spdlog::info("[{}] Dropped a transcript, its call ended", session_id);
+                        return;
                     }
 
                     if (on_transcript) {

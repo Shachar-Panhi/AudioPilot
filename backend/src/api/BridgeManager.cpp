@@ -42,15 +42,6 @@ namespace CAM::API {
         return "";
     }
 
-    bool BridgeManager::set_ptt(const std::string& session_id, bool active) {
-        auto iterator = bridged_sessions_.find(session_id);
-        const bool found = (iterator != bridged_sessions_.end());
-        if (found) {
-            iterator->second->set_ptt(session_id, active);
-        }
-        return found;
-    }
-
     std::expected<CommandResult, std::string> BridgeManager::apply_command(const std::string& session_id,
                                                                            const EffectCommand& command) {
         auto iterator = bridged_sessions_.find(session_id);

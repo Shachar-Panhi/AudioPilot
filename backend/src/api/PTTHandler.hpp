@@ -69,6 +69,8 @@ namespace CAM::API {
         OpusTranscoder transcoder_;
         std::shared_ptr<STTHandler> stt_handler_;
         TranscriptCallback on_transcript_;
+        // gone once the call ends, since the handler lives for one call
+        std::shared_ptr<bool> call_alive_ = std::make_shared<bool>(true);
 
         std::mutex mutex_;
         std::atomic<bool> active_{false};
