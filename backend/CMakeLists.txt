@@ -197,11 +197,13 @@ add_library(audiopilot_core STATIC "src/api/Listener.cpp" "src/api/WebsocketSess
 "src/api/HttpRouter.cpp"
 "src/api/PeerConnection.cpp" "src/api/PeerConnectionManager.cpp" "src/ThirdParty/RtpCpp/SmallVector.cpp"
 "src/api/Bridge.cpp" "src/api/BridgeManager.cpp" "src/api/CallPipeline.cpp"
-"src/api/OpusTranscoder.cpp" "src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/STTWorker.cpp"
-"src/api/STTQueue.cpp" "src/api/NoiseSuppressor.cpp"
+"src/api/PTTHandler.cpp" "src/api/STTHandler.cpp" "src/api/STTWorker.cpp"
+"src/api/STTQueue.cpp"
 "src/api/CommandParser.cpp" "src/api/CommandGrammar.cpp" "src/api/CommandRouter.cpp"
-"src/dsp/VoiceActivityDetector.cpp" "src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
-"src/dsp/MixingSampleLoader.cpp" "src/dsp/Mixer.cpp" "src/dsp/AudioConversion.cpp" "src/dsp/PitchShift.cpp"
+"src/dsp/Agc.cpp" "src/dsp/AdaptiveAgc.cpp" "src/dsp/EffectFactory.cpp"
+"src/dsp/MixingSampleLoader.cpp" "src/dsp/Mixer.cpp" "src/dsp/PitchShift.cpp"
+"src/audio/OpusTranscoder.cpp" "src/audio/NoiseSuppressor.cpp" "src/audio/VoiceActivityDetector.cpp"
+"src/audio/AudioConversion.cpp"
 "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
 # whisper.cpp's GBNF parser is in its examples, not the library

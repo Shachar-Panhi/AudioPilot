@@ -1,7 +1,7 @@
 #include "WavLoader.hpp"
-#include "api/NoiseSuppressor.hpp"
-#include "api/OpusTranscoder.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/NoiseSuppressor.hpp"
+#include "audio/OpusTranscoder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

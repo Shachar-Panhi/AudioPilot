@@ -5,8 +5,8 @@
 #include <ranges>
 #include <utility>
 
-#include "api/OpusTranscoder.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
 
 namespace CAM::DSP {
 

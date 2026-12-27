@@ -9,8 +9,8 @@
 #include <dr_wav.h>
 
 #include "api/CommandParser.hpp"
-#include "api/OpusTranscoder.hpp"
-#include "dsp/AudioConversion.hpp"
+#include "audio/AudioConversion.hpp"
+#include "audio/OpusTranscoder.hpp"
 
 namespace CAM::DSP {
 

@@ -20,7 +20,7 @@ cmake --build out/build/clang++-debug
 
 ## Lint and format
 
-- `clang-tidy -p out/build/clang++-debug src/api/<File>.cpp`. Fix warnings in code you touch. Don't add `NOLINT` without asking.
+- `clang-tidy -p out/build/clang++-debug src/<folder>/<File>.cpp`. Fix warnings in code you touch. Don't add `NOLINT` without asking.
 - `clang-format -i <files>`. The style is in `.clang-format`.
 - Don't edit the clang config files (`.clang-tidy`, `.clang-format`, `tests/.clang-tidy`) without permission.
 
@@ -57,9 +57,10 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 
 ## Code layout and patterns
 
-- All code is in `namespace CAM::API` (`CAM::Utils` for `src/utils/`, `CAM::DSP` for `src/dsp/`). Each class gets a `.hpp` + `.cpp` pair in `src/api/`.
+- `src/audio/` holds audio helpers that know nothing about calls: the Opus codec, noise suppression, conversion and analysis. They don't include anything from the other folders.
+- Each class gets a `.hpp` + `.cpp` pair. All code is in `namespace CAM::API`, except `CAM::Utils` for `src/utils/`, and `CAM::DSP` for `src/dsp/` and for the conversion and analysis helpers in `src/audio/`.
 - `src/dsp/` holds real-time audio effects. They derive from `Effect` (`src/dsp/Effect.hpp`), which explains the rules for each frame.
-- Helpers that only analyse audio, like `VoiceActivityDetector`, also live in `src/dsp/` but don't derive from `Effect`. They follow the same per-frame rules.
+- Helpers that only analyse audio, like `VoiceActivityDetector`, live in `src/audio/` and don't derive from `Effect`. They follow the same per-frame rules.
 - `Agc` (`src/dsp/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header.
 - `AdaptiveAgc` (`src/dsp/AdaptiveAgc.hpp`) is the AGC for live calls. It keeps `Agc`'s gain limits and silence level, but adapts only once its own `VoiceActivityDetector` has heard speech for a few frames in a row (so clicks don't count), and holds the gain through pauses. It smooths the gain with attack/release, ramps it sample by sample, and caps boosted peaks for that frame only. Its header explains each tuned constant.
   - `set_level()` is for `agc <level>`: how much of the correction toward the target is applied, as level / `kMaxLevel` of it in dB (`strength()`). `kMaxLevel` brings speech all the way to the target, `kMaxLevel / 2` halfway, which is the standard amount, and 0 turns it off. The target itself stays at `Agc`'s default unless `set_target_rms()` changes it. A new `AdaptiveAgc` starts at full strength.
@@ -79,7 +80,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - It's fed even while off, so turning it on carries on from the voice so far.
   - The library's header stays in `PitchShift.cpp`, behind `PitchShift::Stretcher`, so it isn't compiled into every file that includes the factory.
   - `CallPipeline` runs it on the partner's voice for `pitch <offset>`, as described below.
-- `src/dsp/AudioConversion.hpp` converts loaded audio toward the call's format. It runs at load time, off the RTP thread.
+- `src/audio/AudioConversion.hpp` converts loaded audio toward the call's format. It runs at load time, off the RTP thread.
   - `stereo_to_mono()` averages each left/right pair, so it can't clip, but it can be up to ~3dB quieter than the channels. It fails when the channels cancel out (one roughly the other upside down), judged by `kMaxDownmixLossDb`. Only stereo is supported.
   - `resample()` converts mono samples between sample rates with libsamplerate's best filter, which removes what's too high for the new rate instead of letting it fold back as noise. The same rate in and out returns a copy. The best filter is the slowest, and on long files the wait is noticeable, which matters if a sound is converted when its command arrives rather than in advance.
 - `src/dsp/MixingSampleLoader.hpp` loads WAV files with dr_wav into samples for the mixing effect. It's the only WAV reader, so don't parse WAV headers elsewhere.
@@ -94,7 +95,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - As loud as the others. Compare integrated loudness (LUFS) with ffmpeg's `ebur128` filter, not RMS, since RMS overrates low rumble.
   - Free of clicks where it wraps from its end back to its start. Crossfade the end into the start if it isn't.
   - dr_wav's implementation is compiled once, in the `dr_wav` target that `CMakeLists.txt` generates, so `src/` only includes `dr_wav.h`.
-- Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/dsp/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
+- Shared audio metrics such as `rms()`, `peak()` and `to_db()` live in `src/audio/AudioMetrics.hpp`. Use them instead of writing local copies, in tests too.
 - `CallPipeline` (`src/api/CallPipeline.hpp`) carries one direction of a call: decode, encode, and back into the same RTP packet. `Bridge` owns two, one per direction. Call effects go between the decode and the encode.
   - Each effect is built once with `make_effect_as`, starts off, and is never replaced. The pipeline owns each as its own type (`pitch_`, `agc_`, `mixer_`), since commands change them through their own setters while `process()` runs. `effects_` points at the same effects, in the order `process()` runs them on each frame. It's set in the constructor and never changes, so `process()` runs it without a lock. `CallPipelineTests.cpp` checks the order:
     1. `PitchShift` shifts the partner's voice for the listener (`pitch <offset>`). It's first, so the AGC levels the voice as it's heard, which makes up for upward shifts coming out quieter when the AGC is on. While off it passes the audio through untouched.

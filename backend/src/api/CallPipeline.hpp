@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CommandRouter.hpp"
-#include "OpusTranscoder.hpp"
+#include "audio/OpusTranscoder.hpp"
 #include "dsp/AdaptiveAgc.hpp"
 #include "dsp/Effect.hpp"
 #include "dsp/Mixer.hpp"

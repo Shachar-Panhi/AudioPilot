@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
 
 namespace CAM::DSP {
 

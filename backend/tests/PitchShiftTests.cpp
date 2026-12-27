@@ -1,6 +1,6 @@
 #include "WavLoader.hpp"
-#include "api/OpusTranscoder.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
 #include "dsp/PitchShift.hpp"
 
 #include <catch2/catch_test_macros.hpp>

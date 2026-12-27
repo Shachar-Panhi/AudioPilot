@@ -1,7 +1,7 @@
 #include "CallPipeline.hpp"
 #include "../ThirdParty/RtpCpp/RtpPacket.hpp"
 #include "PeerConnection.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
 #include "dsp/EffectFactory.hpp"
 
 #include <algorithm>

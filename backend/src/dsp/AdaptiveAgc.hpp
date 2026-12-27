@@ -7,9 +7,9 @@
 #include <string>
 
 #include "api/CommandParser.hpp"
+#include "audio/VoiceActivityDetector.hpp"
 #include "dsp/Agc.hpp"
 #include "dsp/Effect.hpp"
-#include "dsp/VoiceActivityDetector.hpp"
 
 namespace CAM::DSP {
 

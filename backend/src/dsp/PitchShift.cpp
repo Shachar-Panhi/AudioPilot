@@ -10,7 +10,7 @@
 
 #include <signalsmith-stretch/signalsmith-stretch.h>
 
-#include "api/OpusTranscoder.hpp"
+#include "audio/OpusTranscoder.hpp"
 
 namespace CAM::DSP {
 

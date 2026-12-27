@@ -1,7 +1,7 @@
 #include "WavLoader.hpp"
-#include "api/OpusTranscoder.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
 #include "dsp/Agc.hpp"
-#include "dsp/AudioMetrics.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>

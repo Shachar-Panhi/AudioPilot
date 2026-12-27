@@ -12,7 +12,7 @@
 #include <whisper.h>
 #include "CommandGrammar.hpp"
 #include "CommandParser.hpp"
-#include "NoiseSuppressor.hpp"
+#include "audio/NoiseSuppressor.hpp"
 
 namespace CAM::API {
 

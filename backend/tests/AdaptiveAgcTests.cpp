@@ -1,9 +1,9 @@
 #include "WavLoader.hpp"
-#include "api/OpusTranscoder.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
+#include "audio/VoiceActivityDetector.hpp"
 #include "dsp/AdaptiveAgc.hpp"
 #include "dsp/Agc.hpp"
-#include "dsp/AudioMetrics.hpp"
-#include "dsp/VoiceActivityDetector.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

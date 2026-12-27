@@ -1,6 +1,6 @@
-#include "api/OpusTranscoder.hpp"
-#include "dsp/AudioConversion.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioConversion.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>

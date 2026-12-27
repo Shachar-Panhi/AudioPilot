@@ -2,9 +2,9 @@
 #include "WavLoader.hpp"
 #include "api/CallPipeline.hpp"
 #include "api/CommandParser.hpp"
-#include "api/OpusTranscoder.hpp"
 #include "api/PeerConnection.hpp"
-#include "dsp/AudioMetrics.hpp"
+#include "audio/AudioMetrics.hpp"
+#include "audio/OpusTranscoder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
