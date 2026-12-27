@@ -8,6 +8,7 @@ import {
   SttResultPacketSchema,
   EffectsUpdatePacketSchema,
   type EffectState,
+  type PttPacket,
   type LogMessage, 
   type MessageType 
 } from '../types';
@@ -81,32 +82,26 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
     }
   }, []);
 
-  const sendPtt = useCallback(async (active: boolean) => {
-    if (!sessionIdRef.current || !isInCallRef.current) {
-      return;
-    }
-
-    try {
-      await axios.post(`${apiUrl}/api/ptt`, {
-        session_id: sessionIdRef.current,
-        active,
-      });
-      appendLog(
-        active ? 'PTT activated - audio is being buffered.' : 'PTT released - buffered audio sent.',
-        'system'
-      );
-    } catch (err: unknown) {
-      const errorMsg = axios.isAxiosError(err)
-        ? err.response?.data?.status || err.message
-        : String(err);
-      appendLog(`PTT ${active ? 'start' : 'stop'} failed: ${errorMsg}`, 'system');
+  const sendPtt = useCallback((active: boolean) => {
+    const channel = controlChannelRef.current;
+    // the channel opens a moment after the call starts
+    if (channel?.readyState !== 'open') {
+      appendLog(`PTT ${active ? 'start' : 'stop'} failed: the control channel isn't open.`, 'system');
 
       if (active) {
         pttActiveRef.current = false;
         setIsPttActive(false);
       }
+      return;
     }
-  }, [apiUrl, appendLog]);
+
+    const packet: PttPacket = { type: 'ptt', active };
+    channel.send(JSON.stringify(packet));
+    appendLog(
+      active ? 'PTT activated - audio is being buffered.' : 'PTT released - buffered audio sent.',
+      'system'
+    );
+  }, [appendLog]);
 
   const setPtt = useCallback((active: boolean) => {
     if (!sessionIdRef.current || !isInCallRef.current || pttActiveRef.current === active) {
@@ -123,13 +118,13 @@ export const useWebRTC = (wsUrl: string, apiUrl: string) => {
         pttStopTimerRef.current = null;
         return;
       }
-      void sendPtt(true);
+      sendPtt(true);
       return;
     }
 
     pttStopTimerRef.current = window.setTimeout(() => {
       pttStopTimerRef.current = null;
-      void sendPtt(false);
+      sendPtt(false);
     }, PTT_RELEASE_TAIL_MS);
   }, [sendPtt]);
 

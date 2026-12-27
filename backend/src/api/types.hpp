@@ -35,6 +35,12 @@ namespace CAM::API {
         bool active = false;
     };
 
+    // sent over the control channel when the user presses or releases PTT
+    struct PttPacket {
+        std::string type; // no default, so a message without a type isn't taken for PTT
+        bool active = false;
+    };
+
     struct SttResultPacket {
         std::string type = "stt_result";
         std::string status;

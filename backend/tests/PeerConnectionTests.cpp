@@ -3,6 +3,7 @@
 #include "utils/JsonUtils.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <chrono>
 #include <future>
@@ -38,4 +39,17 @@ TEST_CASE("The first offer holds both the audio and the control channel", "[Peer
     // the browser can't add either one in its answer
     CHECK(sdp.contains("m=audio"));
     CHECK(sdp.contains("m=application"));
+}
+
+TEST_CASE("PTT messages are read from the control channel", "[PeerConnection]") {
+    CHECK(PeerConnection::parse_ptt(R"({"type":"ptt","active":true})") == true);
+    CHECK(PeerConnection::parse_ptt(R"({"type":"ptt","active":false})") == false);
+}
+
+TEST_CASE("Other control messages aren't taken for PTT", "[PeerConnection]") {
+    // a release by mistake would cut the user's recording
+    const std::string message = GENERATE("", "not json", "{}", R"({"active":false})", R"({"type":"other"})",
+                                         R"({"type":"other","active":false})", R"({"type":"ptt","active":"no"})");
+    CAPTURE(message);
+    CHECK_FALSE(PeerConnection::parse_ptt(message).has_value());
 }

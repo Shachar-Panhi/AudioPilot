@@ -19,6 +19,14 @@ export const ApiRequestPacketSchema = z.object({
   action: z.string(),
 });
 
+// sent over the control channel when the user presses or releases PTT
+export const PttPacketSchema = z.object({
+  type: z.literal('ptt'),
+  active: z.boolean(),
+});
+
+export type PttPacket = z.infer<typeof PttPacketSchema>;
+
 export const SttResultPacketSchema = z.object({
   type: z.literal('stt_result'),
   status: z.enum(['success', 'error']),

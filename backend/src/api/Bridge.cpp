@@ -63,6 +63,8 @@ namespace CAM::API {
     void Bridge::setup_routing() {
         bind_peer_audio(peer1_, peer2_, ptt_handler1_, pipeline1_);
         bind_peer_audio(peer2_, peer1_, ptt_handler2_, pipeline2_);
+        bind_peer_ptt(peer1_, ptt_handler1_);
+        bind_peer_ptt(peer2_, ptt_handler2_);
     }
 
     void Bridge::bind_peer_audio(const std::weak_ptr<PeerConnection>& source_peer,
@@ -91,6 +93,28 @@ namespace CAM::API {
 
             if (auto target = target_peer.lock()) {
                 target->send_audio_packet(*processed);
+            }
+        });
+    }
+
+    void Bridge::bind_peer_ptt(const std::weak_ptr<PeerConnection>& peer,
+                               const std::unique_ptr<PTTHandler>& ptt_handler) {
+        auto source = peer.lock();
+        if (!source || !ptt_handler) {
+            return;
+        }
+
+        // the raw pointer is safe for the same reason as in bind_peer_audio
+        source->set_ptt_callback([weak_self = weak_from_this(), handler_ptr = ptt_handler.get()](bool active) {
+            auto self = weak_self.lock();
+            if (!self) {
+                return;
+            }
+
+            if (active) {
+                handler_ptr->start();
+            } else {
+                handler_ptr->stop();
             }
         });
     }

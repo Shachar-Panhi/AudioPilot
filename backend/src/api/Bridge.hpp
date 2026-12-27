@@ -53,6 +53,7 @@ namespace CAM::API {
                              const std::weak_ptr<PeerConnection>& target_peer,
                              const std::unique_ptr<PTTHandler>& ptt_handler,
                              const std::unique_ptr<CallPipeline>& pipeline);
+        void bind_peer_ptt(const std::weak_ptr<PeerConnection>& peer, const std::unique_ptr<PTTHandler>& ptt_handler);
 
         std::weak_ptr<PeerConnection> peer1_;
         std::weak_ptr<PeerConnection> peer2_;

@@ -32,6 +32,10 @@ namespace CAM::API {
         on_audio_packet_ = std::move(callback);
     }
 
+    void PeerConnection::set_ptt_callback(PttCallback callback) {
+        on_ptt_ = std::move(callback);
+    }
+
     void PeerConnection::initialize_webrtc() {
         rtc::Configuration config;
         // creating the control channel would otherwise send the offer itself, before everything is set up
@@ -86,6 +90,27 @@ namespace CAM::API {
         control_channel_->onClosed([session_id = session_id_]() {
             spdlog::info("[{}] Control channel closed", session_id);
         });
+        // the channel gets its own copy of the callback, so a late message can't reach the next call
+        control_channel_->onMessage([session_id = session_id_, on_ptt = on_ptt_](const rtc::message_variant& message) {
+            const auto* text = std::get_if<std::string>(&message);
+            const auto active = text != nullptr ? parse_ptt(*text) : std::nullopt;
+            if (!active) {
+                spdlog::warn("[{}] Ignored an unknown control message", session_id);
+                return;
+            }
+
+            if (on_ptt) {
+                on_ptt(*active);
+            }
+        });
+    }
+
+    std::optional<bool> PeerConnection::parse_ptt(const std::string& message) {
+        const auto packet = CAM::Utils::parse_json<PttPacket>(message);
+        if (!packet || packet->type != "ptt") {
+            return std::nullopt;
+        }
+        return packet->active;
     }
 
     void PeerConnection::send_audio_packet(const rtc::binary& packet) {

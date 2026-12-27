@@ -5,6 +5,7 @@
 #include <memory>
 #include <rtc/rtc.hpp>
 #include <expected>
+#include <optional>
 
 namespace CAM::API {
     class PeerConnection : public std::enable_shared_from_this<PeerConnection> {
@@ -15,6 +16,7 @@ namespace CAM::API {
         using SignalingCallback = std::function<void(std::string)>;
         using PeerCallback = std::function<void(const std::shared_ptr<PeerConnection>&)>;
         using AudioPacketCallback = std::function<void(const rtc::binary&)>;
+        using PttCallback = std::function<void(bool active)>;
 
         PeerConnection(PeerCallback on_join, PeerCallback on_leave, std::string session_id);
         void set_signaling_callback(SignalingCallback callback);
@@ -26,6 +28,12 @@ namespace CAM::API {
 
         void set_audio_callback(AudioPacketCallback callback);
         void send_audio_packet(const rtc::binary& packet);
+
+        // runs on a libdatachannel thread. set it before initialize_webrtc()
+        void set_ptt_callback(PttCallback callback);
+
+        // whether PTT was pressed or released. nullopt if it isn't a PTT message
+        static std::optional<bool> parse_ptt(const std::string& message);
 
         void setup_media_tracks();
         void setup_control_channel();
@@ -47,6 +55,7 @@ namespace CAM::API {
 
         SignalingCallback send_signaling_;
         AudioPacketCallback on_audio_packet_;
+        PttCallback on_ptt_;
         
         PeerCallback on_join_;
         PeerCallback on_leave_;
