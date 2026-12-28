@@ -133,7 +133,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - A session can have up to `kMaxWaitingClips` waiting. A clip over that is refused right away with `kTooManyWaiting`, which the user gets as an error `stt_result`. The waiting clips are never dropped, since skipping a command would change the user's final effects.
   - `STTQueue` gets the transcribing as functions, so `STTQueueTests.cpp` uses fakes and needs no model. The tests wait on semaphores, not sleeps. Run them under the TSan preset too after changing the queue.
 - `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers and `Coordinator`, then runs one `io_context`.
-- `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`.
+- `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`. If a user can run into a new error status, give it a text in `STATUS_TEXTS` in `frontend/src/features/call/api/callApi.ts`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
 - Resource-owning classes delete copy and move.
 - **Threading:** libdatachannel callbacks and the STT workers run on their own threads. `boost::asio::post` to the io executor before touching `WebsocketManager`, `PeerConnectionManager` or `BridgeManager`.
@@ -147,8 +147,8 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - The speaker's effects live in their incoming pipeline (`CallPipeline::effect_state()`). After each command that reaches it, `Coordinator` sends only the speaker an `effects_update` with their full state and the pipeline's refusal, if any, which is meant for them. Each user also gets one when their control channel opens. A command that never reaches a pipeline (the call ended, or it has no pipeline) is a backend problem, so it stays in the logs.
 - `grammars/commands.gbnf` (strict) and `commands-flexible.gbnf` limit what Whisper can output. `main.cpp` picks which one is used.
 - **When the vocabulary changes, keep these in sync:**
-  - New mixing object: add it to `CommandParser::kMixingObjects` and both `.gbnf` files, and add its sound as `src/effects/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.
-  - New command or changed limit: update the parser, `CommandRouter`, `CallPipeline::apply_command()` (and `reset_effects()` for a new effect), both `.gbnf` files, and the hardcoded example lines in `CommandParser::whisper_prompt()`. `CommandRouter` takes new mixing objects from `kMixingObjects` on its own.
+  - New mixing object: add it to `CommandParser::kMixingObjects`, both `.gbnf` files and `SOUNDS` in `frontend/src/components/VoiceCommands.tsx`, and add its sound as `src/effects/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.
+  - New command or changed limit: update the parser, `CommandRouter`, `CallPipeline::apply_command()` (and `reset_effects()` for a new effect), both `.gbnf` files, the hardcoded example lines in `CommandParser::whisper_prompt()`, and `COMMANDS` in the frontend's `VoiceCommands.tsx`. A new effect also needs a field in `effects_update` and a tile in `EffectTiles.tsx`. `CommandRouter` takes new mixing objects from `kMixingObjects` on its own.
 
 ## Do not edit
 
