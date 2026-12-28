@@ -5,9 +5,19 @@ export const PhoneIcon = ({ className }: { className: string }) => (
   </svg>
 );
 
+const WAVE_BARS = ['M2 10v3', 'M6 6v11', 'M10 3v18', 'M14 8v7', 'M18 5v13', 'M22 10v3'];
+
+// the bars move while the mouse is over an enabled button with the `group` class
 export const WaveIcon = ({ className }: { className: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className={className}>
-    <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
+    {WAVE_BARS.map((bar, i) => (
+      <path
+        key={bar}
+        d={bar}
+        style={{ animationDelay: `${(i % 3) * -0.3}s` }}
+        className="origin-center [transform-box:fill-box] motion-safe:group-enabled:group-hover:animate-wave"
+      />
+    ))}
   </svg>
 );
 

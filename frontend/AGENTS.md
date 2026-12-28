@@ -39,7 +39,7 @@ To try a change by hand, open two tabs, press **Connect** in both, paste one tab
 | `src/components/MessageList.tsx` | The activity log, closed at first. Colours each entry by its `MessageType`. |
 | `src/components/CallTimer.tsx`, `SessionId.tsx`, `icons.tsx` | The call's length, the user's ID with its Copy button, and the SVG icons. |
 | `src/types/index.ts` | zod schemas for every packet, plus the `LogMessage` types. |
-| `src/main.tsx`, `src/index.css` | Entry point. `index.css` only has `@import "tailwindcss"`. |
+| `src/main.tsx`, `src/index.css` | Entry point. `index.css` loads Tailwind and adds our own animations to its theme. |
 
 The files under `features/call/` don't import each other. `useCallSession` passes each one what it needs. The shared `constants.ts` is fine to import, and `peerConnection.ts` uses `opusSdp.ts`.
 
@@ -123,4 +123,4 @@ When adding a packet type:
 - `erasableSyntaxOnly` is on, so `enum`, `namespace` and constructor parameter properties aren't allowed. Use string-literal unions instead, like `MessageType`.
 - `noUnusedLocals` and `noUnusedParameters` turn unused code into build errors.
 - No Prettier is configured, so match the formatting of the surrounding code.
-- **Tailwind is configured in CSS** (`@import "tailwindcss"` in `index.css`, through `@tailwindcss/postcss`) and finds classes on its own. `tailwind.config.js` is a leftover that isn't loaded, so editing it does nothing. Style with utility classes in JSX, and don't add CSS files.
+- **Tailwind is configured in CSS** (`@import "tailwindcss"` in `index.css`, through `@tailwindcss/postcss`) and finds classes on its own. `tailwind.config.js` is a leftover that isn't loaded, so editing it does nothing. Style with utility classes in JSX, and don't add CSS files. Only what classes can't do, like `@keyframes`, goes in the `@theme` block of `index.css`.

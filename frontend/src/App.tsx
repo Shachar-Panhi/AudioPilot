@@ -3,7 +3,7 @@ import { useCallSession } from './features/call/useCallSession';
 import { CallControls } from './components/CallControls';
 import { CallTimer } from './components/CallTimer';
 import { EffectTiles } from './components/EffectTiles';
-import { PhoneIcon } from './components/icons';
+import { WaveIcon } from './components/icons';
 import { MessageList } from './components/MessageList';
 import { SessionId } from './components/SessionId';
 import { VoiceCommands } from './components/VoiceCommands';
@@ -57,7 +57,7 @@ export default function App() {
                     e.preventDefault();
                     connectToPeer(targetId);
                   }}
-                  className="flex items-center gap-3 p-1.5 pl-5 rounded-full bg-zinc-950 outline-teal-400 has-[input:focus]:outline-1"
+                  className="relative h-15 pr-16 sm:pr-20"
                 >
                   <input
                     id="partner-id"
@@ -66,14 +66,15 @@ export default function App() {
                     onChange={(e) => setTargetId(e.target.value)}
                     placeholder="Paste their ID"
                     autoComplete="off"
-                    className="flex-1 min-w-0 font-mono text-sm focus:outline-none"
+                    className="size-full pl-5 pr-16 sm:pr-20 rounded-l-full bg-zinc-950 font-mono text-sm outline-teal-400 focus:outline-1"
                   />
+                  {/* its border has the card's colour, which cuts the curve out of the box behind it */}
                   <button
                     type="submit"
                     disabled={!targetId}
-                    className="shrink-0 flex items-center gap-2.5 px-6 py-3 bg-teal-900 text-teal-200 font-semibold rounded-full hover:bg-teal-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="group absolute -inset-y-2 -right-2 w-32 sm:w-40 flex items-center justify-center gap-2.5 rounded-full border-8 border-zinc-800 bg-clip-padding bg-[#123b38] text-teal-300 text-lg font-semibold enabled:hover:bg-[#17524d] transition-colors disabled:bg-zinc-900 disabled:text-zinc-400 disabled:cursor-not-allowed"
                   >
-                    <PhoneIcon className="size-5" />
+                    <WaveIcon className="size-6" />
                     Call
                   </button>
                 </form>

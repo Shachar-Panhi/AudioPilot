@@ -1,1 +1,10 @@
 @import "tailwindcss";
+
+@theme {
+  --animate-wave: wave 0.9s ease-in-out infinite alternate;
+
+  @keyframes wave {
+    from { transform: scaleY(0.45); }
+    to { transform: scaleY(1.1); }
+  }
+}
