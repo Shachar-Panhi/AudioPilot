@@ -124,7 +124,7 @@ namespace CAM::Call {
             return;
         }
 
-        const size_t max_size = reference_size_ + kMaxPttSamples;
+        const size_t max_size = reference_size_ + kPreRollSamples + kMaxPttSamples;
         const size_t remaining = max_size - audio_.size();
         if (remaining == 0) {
             return;
