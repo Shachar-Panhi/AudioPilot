@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { AppendLog, PttPacket } from '../../../types';
-import { PTT_RELEASE_TAIL_MS } from '../constants';
+import { MUTED_STOP_DELAY_MS, PTT_RELEASE_TAIL_MS } from '../constants';
 
 export const usePushToTalk = (
   isInCallRef: RefObject<boolean>,
+  isMutedRef: RefObject<boolean>,
   sendPacket: (packet: PttPacket) => boolean,
+  onRecording: (isRecording: boolean) => void,
   appendLog: AppendLog
 ) => {
   const [isPttActive, setIsPttActive] = useState<boolean>(false);
@@ -22,7 +24,8 @@ export const usePushToTalk = (
     clearStopTimer();
     pttActiveRef.current = false;
     setIsPttActive(false);
-  }, [clearStopTimer]);
+    onRecording(false);
+  }, [clearStopTimer, onRecording]);
 
   const sendPtt = useCallback((active: boolean) => {
     if (!sendPacket({ type: 'ptt', active })) {
@@ -30,11 +33,13 @@ export const usePushToTalk = (
       if (active) resetPtt();
       return;
     }
+    // after the start, so the server already keeps a muted mic's audio from the partner
+    if (active) onRecording(true);
     appendLog(
       active ? 'PTT activated - audio is being buffered.' : 'PTT released - buffered audio sent.',
       'system'
     );
-  }, [sendPacket, appendLog, resetPtt]);
+  }, [sendPacket, onRecording, appendLog, resetPtt]);
 
   const setPtt = useCallback((active: boolean) => {
     if (!isInCallRef.current || pttActiveRef.current === active) return;
@@ -46,6 +51,7 @@ export const usePushToTalk = (
       // pressed again while the previous release is still in its tail: the server is still recording, so just carry on
       if (stopTimerRef.current !== null) {
         clearStopTimer();
+        onRecording(true);
         return;
       }
       sendPtt(true);
@@ -53,10 +59,13 @@ export const usePushToTalk = (
     }
 
     stopTimerRef.current = window.setTimeout(() => {
-      stopTimerRef.current = null;
-      sendPtt(false);
+      onRecording(false);
+      stopTimerRef.current = window.setTimeout(() => {
+        stopTimerRef.current = null;
+        sendPtt(false);
+      }, isMutedRef.current ? MUTED_STOP_DELAY_MS : 0);
     }, PTT_RELEASE_TAIL_MS);
-  }, [isInCallRef, sendPtt, clearStopTimer]);
+  }, [isInCallRef, isMutedRef, sendPtt, onRecording, clearStopTimer]);
 
   useEffect(() => {
     // Space went down with Ctrl and hasn't been released yet

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { PTT_MAX_SECONDS, PTT_WARNING_SECONDS } from '../features/call/constants';
-import { PhoneIcon, WaveIcon } from './icons';
+import { MicIcon, PhoneIcon, WaveIcon } from './icons';
 
 interface CallControlsProps {
   isPttActive: boolean;
+  isMuted: boolean;
   onPtt: (active: boolean) => void;
+  onToggleMute: () => void;
   onEndCall: () => void;
 }
 
-export const CallControls = ({ isPttActive, onPtt, onEndCall }: CallControlsProps) => {
+export const CallControls = ({ isPttActive, isMuted, onPtt, onToggleMute, onEndCall }: CallControlsProps) => {
   const [secondsLeft, setSecondsLeft] = useState(PTT_MAX_SECONDS);
 
   useEffect(() => {
@@ -33,7 +35,18 @@ export const CallControls = ({ isPttActive, onPtt, onEndCall }: CallControlsProp
 
   return (
     <div className="w-full max-w-lg pt-8 flex flex-col items-center gap-10">
-      <div className="relative w-full h-20 flex justify-end rounded-full bg-zinc-950">
+      <div className="relative w-full h-20 flex rounded-full bg-zinc-950">
+        <button
+          onClick={onToggleMute}
+          aria-label="Mute"
+          aria-pressed={isMuted}
+          className={`w-1/2 pl-5 sm:pl-8 flex flex-col sm:flex-row items-start sm:items-center justify-center sm:justify-start gap-1 sm:gap-3 rounded-l-full text-sm sm:text-base font-semibold hover:bg-zinc-900 transition-colors ${
+            isMuted ? 'text-amber-400' : ''
+          }`}
+        >
+          <MicIcon isOff={isMuted} className="size-7" />
+          {isMuted ? 'Muted' : 'Mute'}
+        </button>
         <button
           onClick={onEndCall}
           aria-label="End call"

@@ -32,9 +32,9 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   }, []);
 
   const { isConnected, openSignaling, closeSignaling, sendSignal } = useSignaling(wsUrl, appendLog);
-  const { acquireMic, releaseMic } = useMicrophone();
+  const { isMuted, isMutedRef, toggleMute, setRecordingPtt, acquireMic, releaseMic } = useMicrophone();
   const { attachControlChannel, detachControlChannel, sendControlPacket } = useControlChannel(appendLog, setEffects);
-  const { isPttActive, setPtt, resetPtt } = usePushToTalk(isInCallRef, sendControlPacket, appendLog);
+  const { isPttActive, setPtt, resetPtt } = usePushToTalk(isInCallRef, isMutedRef, sendControlPacket, setRecordingPtt, appendLog);
 
   const cleanupCall = useCallback(() => {
     releaseMic();
@@ -184,5 +184,5 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     appendLog('Microphone access released and call ended.', 'system');
   }, [apiUrl, appendLog, cleanupCall]);
 
-  return { messages, isConnected, sessionId, isInCall, isPttActive, effects, connectToServer, stopCall, connectToPeer, setPtt };
+  return { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute };
 };

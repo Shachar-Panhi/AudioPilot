@@ -17,7 +17,7 @@ const describeEffects = ({ agc, pitch, mixing }: EffectState): string => {
 };
 
 export default function App() {
-  const { messages, isConnected, sessionId, isInCall, isPttActive, effects, connectToServer, stopCall, connectToPeer, setPtt } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
   const [targetId, setTargetId] = useState('');
 
   return (
@@ -94,7 +94,13 @@ export default function App() {
             <p className="text-zinc-300">
               Active effects: <strong className="text-zinc-100">{describeEffects(effects)}</strong>
             </p>
-            <CallControls isPttActive={isPttActive} onPtt={setPtt} onEndCall={stopCall} />
+            <CallControls
+              isPttActive={isPttActive}
+              isMuted={isMuted}
+              onPtt={setPtt}
+              onToggleMute={toggleMute}
+              onEndCall={stopCall}
+            />
           </>
         )}
       </main>

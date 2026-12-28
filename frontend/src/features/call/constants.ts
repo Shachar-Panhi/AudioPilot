@@ -1,6 +1,9 @@
 // keep recording briefly after release so the end of the last word reaches the server. with 250ms, recordings
 // often ended right after the last word and came out garbled
 export const PTT_RELEASE_TAIL_MS = 450;
+// while muted, the mic goes off this much before the server is told to stop. without it, audio that was still on
+// its way arrived after the stop, and the partner heard a short blip
+export const MUTED_STOP_DELAY_MS = 100;
 
 // the server ignores anything said after this. must match PTTHandler::kMaxPttDurationSec in the backend
 export const PTT_MAX_SECONDS = 10;
