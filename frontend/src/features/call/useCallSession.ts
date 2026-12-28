@@ -11,6 +11,8 @@ const NO_EFFECTS: EffectState = { agc: null, pitch: null, mixing: null };
 
 export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const [messages, setMessages] = useState<LogMessage[]>([]);
+  // the last result or error, until the user's next action
+  const [status, setStatus] = useState<LogMessage | null>(null);
   const [sessionId, setSessionId] = useState<string>('');
   const [isInCall, setIsInCall] = useState<boolean>(false);
   const [effects, setEffects] = useState<EffectState>(NO_EFFECTS);
@@ -25,16 +27,21 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
 
   const appendLog = useCallback((text: string, type: MessageType) => {
     if (!isMountedRef.current) return;
-    setMessages((prev) => [
-      ...prev,
-      { id: messageIdRef.current++, text, type },
-    ]);
+    const message = { id: messageIdRef.current++, text, type };
+    setMessages((prev) => [...prev, message]);
+    if (type === 'received' || type === 'error') setStatus(message);
   }, []);
 
   const { isConnected, openSignaling, closeSignaling, sendSignal } = useSignaling(wsUrl, appendLog);
   const { isMuted, isMutedRef, toggleMute, setRecordingPtt, acquireMic, releaseMic } = useMicrophone();
   const { attachControlChannel, detachControlChannel, sendControlPacket } = useControlChannel(appendLog, setEffects);
-  const { isPttActive, setPtt, resetPtt } = usePushToTalk(isInCallRef, isMutedRef, sendControlPacket, setRecordingPtt, appendLog);
+
+  const handleRecording = useCallback((isRecording: boolean) => {
+    setRecordingPtt(isRecording);
+    if (isRecording) setStatus(null);
+  }, [setRecordingPtt]);
+
+  const { isPttActive, setPtt, resetPtt } = usePushToTalk(isInCallRef, isMutedRef, sendControlPacket, handleRecording, appendLog);
 
   const cleanupCall = useCallback(() => {
     releaseMic();
@@ -101,7 +108,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
       appendLog('Microphone access granted.', 'system');
     }).catch((err) => {
       if (peerRef.current !== peer) return;
-      appendLog(`Failed to access microphone: ${err}`, 'system');
+      appendLog(`Failed to access microphone: ${err}`, 'error');
     });
     await micPromiseRef.current;
     return peer;
@@ -110,6 +117,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const handleMatch = useCallback(async (status: string) => {
     setIsInCall(true);
     isInCallRef.current = true;
+    setStatus(null);
     appendLog(`Partner matched! Status: ${status}. Waiting for WebRTC initialization...`, 'system');
     await initCall();
   }, [appendLog, initCall]);
@@ -130,6 +138,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   }, [appendLog, initCall, sendSignal]);
 
   const connectToServer = useCallback(() => {
+    setStatus(null);
     openSignaling({
       onSessionId: (id) => {
         sessionIdRef.current = id;
@@ -139,7 +148,12 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
       onMatch: handleMatch,
       onDisconnect: (status) => {
         cleanupCall();
-        appendLog(`Call disconnected by server. Status: ${status}.`, 'system');
+        setStatus(null);
+        if (status === 'partner_disconnected') {
+          appendLog('Your partner left the call.', 'received');
+        } else {
+          appendLog(`Call disconnected by server. Status: ${status}.`, 'system');
+        }
       },
       onOffer: handleOffer,
       onIceCandidate: async (candidate) => {
@@ -156,15 +170,16 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   // no cleanup if it fails: a refused call never started, and someone else's call may have connected meanwhile
   const connectToPeer = useCallback(async (targetId: string) => {
     if (!isInCall && sessionIdRef.current) {
+      setStatus(null);
       appendLog(`Dialing session ID: ${targetId}...`, 'sent');
       try {
         const status = await requestCall(apiUrl, sessionIdRef.current, targetId);
         
         if (status !== 'success') {
-          appendLog(`Call failed: ${status || 'unknown error'}`, 'system');
+          appendLog(`Call failed: ${status || 'unknown error'}`, 'error');
         }
       } catch (err: unknown) {
-        appendLog(`Call request failed: ${describeHttpError(err)}`, 'system');
+        appendLog(`Call failed: ${describeHttpError(err)}`, 'error');
       }
     }
   }, [isInCall, apiUrl, appendLog]);
@@ -175,7 +190,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
       try {
         await requestEndCall(apiUrl, sessionIdRef.current);
       } catch (err: unknown) {
-        appendLog(`Failed to send end call request: ${describeHttpError(err)}`, 'system');
+        appendLog(`Failed to send end call request: ${describeHttpError(err)}`, 'error');
       }
     }
     // the server also ends the call over the WebSocket, so a new one may have started already
@@ -184,5 +199,5 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     appendLog('Microphone access released and call ended.', 'system');
   }, [apiUrl, appendLog, cleanupCall]);
 
-  return { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute };
+  return { messages, status, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute };
 };

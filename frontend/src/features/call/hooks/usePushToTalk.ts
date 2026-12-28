@@ -29,7 +29,7 @@ export const usePushToTalk = (
 
   const sendPtt = useCallback((active: boolean) => {
     if (!sendPacket({ type: 'ptt', active })) {
-      appendLog(`PTT ${active ? 'start' : 'stop'} failed: the control channel isn't open.`, 'system');
+      appendLog("Voice command not sent: the call isn't fully connected. Try again in a moment.", 'error');
       if (active) resetPtt();
       return;
     }

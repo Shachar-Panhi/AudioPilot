@@ -57,7 +57,7 @@ export const ApiResponsePacketSchema = z.object({
   status: z.string(),
 });
 
-export type MessageType = 'sent' | 'received' | 'system';
+export type MessageType = 'sent' | 'received' | 'system' | 'error';
 
 export interface LogMessage {
   id: number;

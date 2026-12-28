@@ -18,11 +18,11 @@ export const useControlChannel = (appendLog: AppendLog, onEffects: (effects: Eff
       if (sttParsed.success) {
         const { status, text, command } = sttParsed.data;
         if (status === 'error') {
-          appendLog(`Voice command failed: ${text}`, 'system');
+          appendLog(`Voice command failed: ${text}`, 'error');
         } else if (command) {
           appendLog(`Voice command: ${command} (heard "${text}")`, 'received');
         } else {
-          appendLog(text ? `Didn't catch a command (heard "${text}"). Please repeat.` : 'Voice command: no speech detected.', 'system');
+          appendLog(text ? `Didn't catch a command (heard "${text}"). Please repeat.` : 'Voice command: no speech detected.', 'error');
         }
         return;
       }
@@ -32,11 +32,11 @@ export const useControlChannel = (appendLog: AppendLog, onEffects: (effects: Eff
         const { agc, pitch, mixing, error } = effectsParsed.data;
         onEffects({ agc, pitch, mixing });
         if (error) {
-          appendLog(`Couldn't apply the command: ${error}`, 'system');
+          appendLog(`Couldn't apply the command: ${error}`, 'error');
         }
       }
     } catch (err) {
-      appendLog(`Error processing control message: ${err}`, 'system');
+      appendLog(`Error processing control message: ${err}`, 'error');
     }
   }, [appendLog, onEffects]);
 

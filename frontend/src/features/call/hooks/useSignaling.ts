@@ -58,7 +58,6 @@ export const useSignaling = (wsUrl: string, appendLog: AppendLog) => {
     if (wsRef.current) {
       wsRef.current.onopen = null;
       wsRef.current.onmessage = null;
-      wsRef.current.onerror = null;
       wsRef.current.onclose = null;
       wsRef.current.close();
       wsRef.current = null;
@@ -72,28 +71,27 @@ export const useSignaling = (wsUrl: string, appendLog: AppendLog) => {
 
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+    let wasOpen = false;
 
     ws.onopen = () => {
+      wasOpen = true;
       setIsConnected(true);
       appendLog('WebSocket connected. Waiting for connection target.', 'system');
-    };
-
-    ws.onerror = () => {
-      appendLog('WebSocket connection error.', 'system');
     };
 
     ws.onmessage = async (event) => {
       try {
         await handlePacket(JSON.parse(event.data), handlers);
       } catch (err) {
-        appendLog(`Error processing message: ${err}`, 'system');
+        appendLog(`Error processing message: ${err}`, 'error');
       }
     };
 
+    // also runs after a failed connection, so there's no need for onerror
     ws.onclose = () => {
       setIsConnected(false);
       handlers.onClose();
-      appendLog('WebSocket disconnected.', 'system');
+      appendLog(wasOpen ? 'Lost the connection to the server.' : "Couldn't reach the server.", 'error');
       wsRef.current = null;
     };
   }, [wsUrl, appendLog, closeSignaling]);
