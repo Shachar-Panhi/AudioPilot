@@ -37,7 +37,7 @@ namespace CAM::Call {
         static constexpr size_t kPreRollSamples = Audio::OpusTranscoder::kSampleRate * 3 / 4; // 0.75s
 
         // called with the session id and either the transcript or an error, from an STT worker thread, or from stop()
-        // when the clip is refused
+        // when the clip is refused or empty
         using TranscriptCallback =
             std::function<void(const std::string&, std::expected<STT::STTHandler::Transcript, std::string>)>;
 

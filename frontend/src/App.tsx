@@ -101,7 +101,11 @@ export default function App() {
           {/* always there, so screen readers announce what appears in it */}
           <p
             role="status"
-            className={`min-h-10 line-clamp-2 break-words text-sm text-center ${status?.type === 'error' ? 'text-red-300' : 'text-teal-300'}`}
+            className={`min-h-10 line-clamp-2 break-words text-sm text-center ${
+              status?.type === 'error' ? 'text-red-300' :
+              status?.type === 'received' ? 'text-teal-300' :
+              'text-zinc-300'
+            }`}
           >
             {status?.text}
           </p>

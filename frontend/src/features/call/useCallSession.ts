@@ -12,7 +12,7 @@ const NO_EFFECTS: EffectState = { agc: null, pitch: null, mixing: null };
 export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const [messages, setMessages] = useState<LogMessage[]>([]);
   // the last result or error, until the user's next action
-  const [status, setStatus] = useState<LogMessage | null>(null);
+  const [status, setStatus] = useState<Omit<LogMessage, 'id'> | null>(null);
   const [sessionId, setSessionId] = useState<string>('');
   const [isInCall, setIsInCall] = useState<boolean>(false);
   const [effects, setEffects] = useState<EffectState>(NO_EFFECTS);
@@ -41,7 +41,10 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     if (isRecording) setStatus(null);
   }, [setRecordingPtt]);
 
-  const { isPttActive, setPtt, resetPtt } = usePushToTalk(isInCallRef, isMutedRef, sendControlPacket, handleRecording, appendLog);
+  // not logged. the server answers every release, and the answer replaces it
+  const handleRelease = useCallback(() => setStatus({ text: 'Working on it…', type: 'system' }), []);
+
+  const { isPttActive, setPtt, resetPtt } = usePushToTalk(isInCallRef, isMutedRef, sendControlPacket, handleRecording, handleRelease, appendLog);
 
   const cleanupCall = useCallback(() => {
     releaseMic();

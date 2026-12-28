@@ -102,7 +102,7 @@ When adding a packet type:
 ## UI
 
 - Every voice command changes how the user hears their partner, never the other way around. Texts should make that clear.
-- **The status line shows the last `'received'` or `'error'` message.** Write those in plain words, since they're for the user. Call `setStatus(null)` when a new action or call makes the last one outdated.
+- **The status line shows the last `'received'` or `'error'` message.** Write those in plain words, since they're for the user. Call `setStatus(null)` when a new action or call makes the last one outdated. Between releasing PTT and the result it shows that the command is being worked on, so the backend has to answer every PTT stop.
 - The call card has a minimum height, so the page doesn't jump when the state or status changes. If a view gets taller than that, raise it.
 - The page is always dark. Its base colours are classes on `<html>` in `index.html`.
 - Check changes in a narrow window too: the commands panel moves below the call card there.

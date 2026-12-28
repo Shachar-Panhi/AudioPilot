@@ -7,6 +7,7 @@ export const usePushToTalk = (
   isMutedRef: RefObject<boolean>,
   sendPacket: (packet: PttPacket) => boolean,
   onRecording: (isRecording: boolean) => void,
+  onRelease: () => void,
   appendLog: AppendLog
 ) => {
   const [isPttActive, setIsPttActive] = useState<boolean>(false);
@@ -58,6 +59,7 @@ export const usePushToTalk = (
       return;
     }
 
+    onRelease();
     stopTimerRef.current = window.setTimeout(() => {
       onRecording(false);
       stopTimerRef.current = window.setTimeout(() => {
@@ -65,7 +67,7 @@ export const usePushToTalk = (
         sendPtt(false);
       }, isMutedRef.current ? MUTED_STOP_DELAY_MS : 0);
     }, PTT_RELEASE_TAIL_MS);
-  }, [isInCallRef, isMutedRef, sendPtt, onRecording, clearStopTimer]);
+  }, [isInCallRef, isMutedRef, sendPtt, onRecording, onRelease, clearStopTimer]);
 
   useEffect(() => {
     // Space went down with Ctrl and hasn't been released yet
