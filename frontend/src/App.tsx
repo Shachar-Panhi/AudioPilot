@@ -26,7 +26,7 @@ export default function App() {
 
   return (
     <div className="max-w-2xl mx-auto p-5 font-sans">
-      <h2 className="text-2xl font-bold text-gray-800 mb-4">PTT Audio Console</h2>
+      <h1 className="text-2xl font-bold text-gray-800 mb-4">AudioPilot</h1>
       
       {isConnected && sessionId && (
         <div className="mb-4 p-3 bg-blue-100 text-blue-900 rounded font-mono text-sm flex items-center justify-between">
