@@ -59,22 +59,31 @@ export const usePushToTalk = (
   }, [isInCallRef, sendPtt, clearStopTimer]);
 
   useEffect(() => {
+    // Space went down with Ctrl and hasn't been released yet
+    let isPttSpaceDown = false;
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (e.ctrlKey && e.code === 'Space') {
-        e.preventDefault();
+      if (e.code !== 'Space') return;
+      if (e.ctrlKey && !e.repeat) {
+        isPttSpaceDown = true;
         setPtt(true);
       }
+      // the repeats too, or releasing Space would click the focused button, like End call
+      if (isPttSpaceDown) e.preventDefault();
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') isPttSpaceDown = false;
       if (e.code === 'Space' || e.key === 'Control') {
         setPtt(false);
       }
     };
 
     // the keyup goes to another window, so PTT would stay on
-    const handleBlur = () => setPtt(false);
+    const handleBlur = () => {
+      isPttSpaceDown = false;
+      setPtt(false);
+    };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);

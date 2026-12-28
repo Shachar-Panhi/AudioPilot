@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useCallSession } from './features/call/useCallSession';
+import { PhoneIcon } from './components/icons';
 import { MessageList } from './components/MessageList';
 import { SessionId } from './components/SessionId';
 import type { EffectState } from './types';
@@ -57,23 +58,30 @@ export default function App() {
             </div>
             <div className="flex flex-col gap-2">
               <label htmlFor="partner-id" className="px-5 text-lg font-semibold">Call someone</label>
-              <div className="flex gap-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  connectToPeer(targetId);
+                }}
+                className="flex items-center gap-3 p-1.5 pl-5 rounded-full bg-zinc-950 outline-teal-400 has-[input:focus]:outline-1"
+              >
                 <input
                   id="partner-id"
                   type="text"
                   value={targetId}
                   onChange={(e) => setTargetId(e.target.value)}
                   placeholder="Paste their ID"
-                  className="flex-1 min-w-0 px-5 py-3 bg-zinc-950 border border-zinc-500 rounded-full font-mono text-sm focus:outline-none focus:border-teal-400"
+                  className="flex-1 min-w-0 font-mono text-sm focus:outline-none"
                 />
                 <button
-                  onClick={() => connectToPeer(targetId)}
+                  type="submit"
                   disabled={!targetId}
-                  className="px-6 py-3 bg-teal-400 text-teal-950 font-semibold rounded-full hover:bg-teal-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="shrink-0 flex items-center gap-2.5 px-6 py-3 bg-teal-900 text-teal-200 font-semibold rounded-full hover:bg-teal-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  <PhoneIcon className="size-5" />
                   Call
                 </button>
-              </div>
+              </form>
             </div>
           </div>
         )}
@@ -84,15 +92,19 @@ export default function App() {
             <p className="text-zinc-300">
               Active effects: <strong className="text-zinc-100">{describeEffects(effects)}</strong>
             </p>
-            <p className={`px-6 py-3 rounded-full font-semibold ${isPttActive ? 'bg-teal-400 text-teal-950' : 'bg-zinc-700'}`}>
-              {isPttActive ? 'Listening for a command…' : 'Hold Ctrl + Space to give a command'}
-            </p>
-            <button
-              onClick={stopCall}
-              className="px-6 py-3 bg-red-600 text-white font-semibold rounded-full hover:bg-red-700 transition-colors"
-            >
-              End Call
-            </button>
+            <div className="w-full max-w-lg min-h-20 flex items-stretch justify-between rounded-full bg-zinc-950">
+              <p className={`self-center py-3 pl-8 text-sm ${isPttActive ? 'text-teal-300' : 'text-zinc-300'}`}>
+                {isPttActive ? 'Listening for a command…' : 'Hold Ctrl + Space to give a command'}
+              </p>
+              <button
+                onClick={stopCall}
+                aria-label="End call"
+                className="shrink-0 flex items-center gap-3 px-8 rounded-full font-semibold hover:bg-zinc-900 transition-colors"
+              >
+                End
+                <PhoneIcon className="size-7 rotate-135 text-red-400" />
+              </button>
+            </div>
           </>
         )}
       </main>
