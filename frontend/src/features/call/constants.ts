@@ -2,6 +2,11 @@
 // often ended right after the last word and came out garbled
 export const PTT_RELEASE_TAIL_MS = 450;
 
+// the server ignores anything said after this. must match PTTHandler::kMaxPttDurationSec in the backend
+export const PTT_MAX_SECONDS = 10;
+// when the countdown shows up
+export const PTT_WARNING_SECONDS = 5;
+
 // the backend's Opus decoding and PTT depend on these, so change both sides together
 export const SAMPLE_RATE = 16000;
 export const CHANNEL_COUNT = 1;

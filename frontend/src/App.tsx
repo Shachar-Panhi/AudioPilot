@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useCallSession } from './features/call/useCallSession';
+import { CallControls } from './components/CallControls';
 import { PhoneIcon } from './components/icons';
 import { MessageList } from './components/MessageList';
 import { SessionId } from './components/SessionId';
@@ -16,7 +17,7 @@ const describeEffects = ({ agc, pitch, mixing }: EffectState): string => {
 };
 
 export default function App() {
-  const { messages, isConnected, sessionId, isInCall, isPttActive, effects, connectToServer, stopCall, connectToPeer } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const { messages, isConnected, sessionId, isInCall, isPttActive, effects, connectToServer, stopCall, connectToPeer, setPtt } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
   const [targetId, setTargetId] = useState('');
 
   return (
@@ -71,6 +72,7 @@ export default function App() {
                   value={targetId}
                   onChange={(e) => setTargetId(e.target.value)}
                   placeholder="Paste their ID"
+                  autoComplete="off"
                   className="flex-1 min-w-0 font-mono text-sm focus:outline-none"
                 />
                 <button
@@ -92,19 +94,7 @@ export default function App() {
             <p className="text-zinc-300">
               Active effects: <strong className="text-zinc-100">{describeEffects(effects)}</strong>
             </p>
-            <div className="w-full max-w-lg min-h-20 flex items-stretch justify-between rounded-full bg-zinc-950">
-              <p className={`self-center py-3 pl-8 text-sm ${isPttActive ? 'text-teal-300' : 'text-zinc-300'}`}>
-                {isPttActive ? 'Listening for a command…' : 'Hold Ctrl + Space to give a command'}
-              </p>
-              <button
-                onClick={stopCall}
-                aria-label="End call"
-                className="shrink-0 flex items-center gap-3 px-8 rounded-full font-semibold hover:bg-zinc-900 transition-colors"
-              >
-                End
-                <PhoneIcon className="size-7 rotate-135 text-red-400" />
-              </button>
-            </div>
+            <CallControls isPttActive={isPttActive} onPtt={setPtt} onEndCall={stopCall} />
           </>
         )}
       </main>

@@ -96,5 +96,5 @@ export const usePushToTalk = (
     };
   }, [setPtt]);
 
-  return { isPttActive, resetPtt };
+  return { isPttActive, setPtt, resetPtt };
 };
