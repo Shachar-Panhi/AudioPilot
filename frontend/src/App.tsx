@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useCallSession } from './features/call/useCallSession';
 import { CallControls } from './components/CallControls';
+import { CallTimer } from './components/CallTimer';
 import { EffectTiles } from './components/EffectTiles';
 import { PhoneIcon } from './components/icons';
 import { MessageList } from './components/MessageList';
@@ -82,7 +83,10 @@ export default function App() {
 
           {isInCall && (
             <>
-              <h2 className="text-xl font-semibold">In call with partner</h2>
+              <div className="flex items-baseline gap-3">
+                <h2 className="text-xl font-semibold">In call with partner</h2>
+                <CallTimer />
+              </div>
               <EffectTiles effects={effects} />
               <CallControls
                 isPttActive={isPttActive}
