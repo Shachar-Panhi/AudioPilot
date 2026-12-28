@@ -1,20 +1,10 @@
 import { useState } from 'react';
 import { useCallSession } from './features/call/useCallSession';
 import { CallControls } from './components/CallControls';
+import { EffectTiles } from './components/EffectTiles';
 import { PhoneIcon } from './components/icons';
 import { MessageList } from './components/MessageList';
 import { SessionId } from './components/SessionId';
-import type { EffectState } from './types';
-
-// e.g. "AGC 50 · Pitch +3 · Mixing: rain"
-const describeEffects = ({ agc, pitch, mixing }: EffectState): string => {
-  const active = [
-    agc !== null ? `AGC ${agc}` : null,
-    pitch !== null ? `Pitch ${pitch > 0 ? '+' : ''}${pitch}` : null,
-    mixing !== null ? `Mixing: ${mixing}` : null,
-  ].filter((part) => part !== null);
-  return active.length > 0 ? active.join(' · ') : 'none';
-};
 
 export default function App() {
   const { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
@@ -34,7 +24,7 @@ export default function App() {
       </header>
 
       {/* the minimum height keeps the log in place when the state changes */}
-      <main className="min-h-96 p-7 rounded-3xl bg-zinc-800 flex flex-col items-center justify-center gap-6">
+      <main className="min-h-108 p-7 rounded-3xl bg-zinc-800 flex flex-col items-center justify-center gap-6">
         {!isConnected && (
           <>
             <img src="/favicon.svg" alt="" className="size-20" />
@@ -91,9 +81,7 @@ export default function App() {
         {isInCall && (
           <>
             <h2 className="text-xl font-semibold">In call with partner</h2>
-            <p className="text-zinc-300">
-              Active effects: <strong className="text-zinc-100">{describeEffects(effects)}</strong>
-            </p>
+            <EffectTiles effects={effects} />
             <CallControls
               isPttActive={isPttActive}
               isMuted={isMuted}
