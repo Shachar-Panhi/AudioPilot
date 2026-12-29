@@ -53,7 +53,7 @@ ctest --preset clang++-debug-UB-A-L                # same tests under ASan/UBSan
 | Members | `lower_case_` | `stt_handler_` |
 | Constants, constexpr, enum values | `k` + CamelCase | `kMaxTokens` |
 
-The exception is `src/api/types.hpp`: its field names are the JSON wire format, so that file is wrapped in `NOLINTBEGIN/END`. `serialize_json` (`src/utils/JsonUtils.hpp`) writes an empty `std::optional` as `null`, so every packet always has all its fields.
+The exceptions are `src/api/types.hpp` and `src/storage/types.hpp`: their field names are the JSON wire format, so those files are wrapped in `NOLINTBEGIN/END`. `serialize_json` (`src/utils/JsonUtils.hpp`) writes an empty `std::optional` as `null`, so every packet always has all its fields.
 
 ## Code layout and patterns
 
@@ -66,11 +66,12 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 | `commands/` | Turning a transcript into a command |
 | `effects/` | Real-time audio effects, how they're built, and the mixing sounds |
 | `audio/` | Audio helpers that know nothing about calls: the Opus codec, noise suppression, conversion, analysis |
+| `storage/` | Sending call data to the storage service |
 | `utils/` | Small general helpers |
 
-- Folders depend on each other in one direction: `api` → `call` → `webrtc`, `stt`, `effects` → `commands`, `audio`. Keep it that way. The one exception is `PeerConnection`, which uses `api/types.hpp`.
+- Folders depend on each other in one direction: `api` → `call` → `webrtc`, `stt`, `effects` → `commands`, `audio`. `storage` uses only `utils`, and only `api` may use it. Keep it that way. The one exception is `PeerConnection`, which uses `api/types.hpp`.
 - Include files from other folders by their path in `src/` (`"audio/OpusTranscoder.hpp"`).
-- Each class gets a `.hpp` + `.cpp` pair. Each folder has its own namespace: `CAM::API`, `CAM::Call`, `CAM::WebRTC`, `CAM::STT`, `CAM::Commands`, `CAM::Effects`, `CAM::Audio` and `CAM::Utils`.
+- Each class gets a `.hpp` + `.cpp` pair. Each folder has its own namespace: `CAM::API`, `CAM::Call`, `CAM::WebRTC`, `CAM::STT`, `CAM::Commands`, `CAM::Effects`, `CAM::Audio`, `CAM::Storage` and `CAM::Utils`.
 - Effects derive from `Effect` (`src/effects/Effect.hpp`), which explains the rules for each frame. Helpers that only analyse audio, like `VoiceActivityDetector`, don't derive from it, but follow the same per-frame rules.
 - `Agc` (`src/effects/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header.
 - `AdaptiveAgc` (`src/effects/AdaptiveAgc.hpp`) is the AGC for live calls. It keeps `Agc`'s gain limits and silence level, but adapts only once its own `VoiceActivityDetector` has heard speech for a few frames in a row (so clicks don't count), and holds the gain through pauses. It smooths the gain with attack/release, ramps it sample by sample, and caps boosted peaks for that frame only. Its header explains each tuned constant.
@@ -138,7 +139,18 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - Don't replace the queue with a `boost::asio::strand` per session. A strand keeps the order, but runs its whole backlog before giving the thread back.
   - A session can have up to `kMaxWaitingClips` waiting. A clip over that is refused right away with `kTooManyWaiting`, which the user gets as an error `stt_result`. The waiting clips are never dropped, since skipping a command would change the user's final effects.
   - `STTQueue` gets the transcribing as functions, so `STTQueueTests.cpp` uses fakes and needs no model. The tests wait on semaphores, not sleeps. Run them under the TSan preset too after changing the queue.
-- `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers and `Coordinator`, then runs one `io_context`.
+- `StorageClient` (`src/storage/StorageClient.hpp`) sends call data as JSON to the storage service, one request at a time and in order, since a participant must be saved before their commands.
+  - Calls must never depend on it. A request that fails, or comes when `kMaxWaiting` are waiting, is logged and dropped, never sent again.
+  - Use it on the io executor only. `send()` returns right away.
+  - It gets the sending as a function, so `StorageClientTests.cpp` uses a fake and needs no network. The real one is `send_http()`, which no test covers, so try it against the running service after changing it.
+  - `kPort` and `kTimeout` depend on values in `storage-service/`. Their comments say which.
+- `CallLog` (`src/storage/CallLog.hpp`) decides what is saved about a call, and sends it with `StorageClient`. It only deals with IDs, so its tests need no WebRTC.
+  - Each call and participant gets a new ID, kept by session ID until `end_call()`. **Never send a session ID to the storage service.**
+  - `HttpRouter::start_call()` starts a call in it, and `Coordinator::disconnect_session()` ends it, next to where the bridge is created and removed.
+  - `disconnect_session()` gets an `EndReason` for the user who left: they pressed End (`handle_end_call`), their WebSocket or peer connection closed, or their peer connection failed. The other user is always saved as `partner_left`. Closing the peer connections reports a disconnect again, but by then the call is gone, so its end is saved once.
+  - A voice command is saved for every `stt_result`, right after it's sent. `PTTHandler` measures the clip (`PTTHandler::Clip`), since it knows when PTT was released. The transcript isn't saved. One that's dropped because its call ended isn't saved either, so it can't end up in the user's next call.
+  - `effect_events()` (`src/api/EffectEvents.hpp`) works out what a command changed, from the speaker's effects before and after it. `Coordinator::apply_command()` saves the result, after the command itself, since each event points to its command.
+- `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers, `StorageClient` and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`. If a user can run into a new error status, give it a text in `STATUS_TEXTS` in `frontend/src/features/call/api/callApi.ts`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
 - Resource-owning classes delete copy and move.
@@ -154,7 +166,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - `grammars/commands.gbnf` (strict) and `commands-flexible.gbnf` limit what Whisper can output. `main.cpp` picks which one is used.
 - **When the vocabulary changes, keep these in sync:**
   - New mixing object: add it to `CommandParser::kMixingObjects`, both `.gbnf` files and `SOUNDS` in `frontend/src/components/VoiceCommands.tsx`, and add its sound as `src/effects/sounds/<object>.wav`. The Whisper prompt picks it up from `kMixingObjects` automatically. `MixingSampleLoaderTests.cpp` fails if an object has no sound that loads.
-  - New command or changed limit: update the parser, `CommandRouter`, `CallPipeline::apply_command()` (and `reset_effects()` for a new effect), both `.gbnf` files, the hardcoded example lines in `CommandParser::whisper_prompt()`, and `COMMANDS` in the frontend's `VoiceCommands.tsx`. A new effect also needs a field in `effects_update` and a tile in `EffectTiles.tsx`. `CommandRouter` takes new mixing objects from `kMixingObjects` on its own.
+  - New command or changed limit: update the parser, `CommandRouter`, `CallPipeline::apply_command()` (and `reset_effects()` for a new effect), both `.gbnf` files, the hardcoded example lines in `CommandParser::whisper_prompt()`, and `COMMANDS` in the frontend's `VoiceCommands.tsx`. A new effect also needs a field in `effects_update`, a tile in `EffectTiles.tsx`, and to be saved: `Storage::EffectType`, `effect_events()`, and `EFFECT_TYPES` in `storage-service/src/db/schema.ts` with a migration. `CommandRouter` takes new mixing objects from `kMixingObjects` on its own.
 
 ## Do not edit
 

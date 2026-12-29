@@ -1,0 +1,26 @@
+# only Postgres runs in Docker. the service runs with npm
+name: audiopilot
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    # only used the first time, when the volume is still empty
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?copy .env.example to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+      POSTGRES_DB: ${POSTGRES_DB:?copy .env.example to .env}
+    ports:
+      # reachable from this computer only
+      - "127.0.0.1:${POSTGRES_PORT:?copy .env.example to .env}:5432"
+    volumes:
+      # since version 18, the image keeps its data in a subfolder of this one
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # over TCP, since the first start runs a temporary server that only listens on a socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:

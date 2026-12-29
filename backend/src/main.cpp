@@ -2,6 +2,7 @@
 #include "api/coordinator.hpp"
 #include "webrtc/PeerConnectionManager.hpp"
 #include "stt/STTHandler.hpp"
+#include "storage/StorageClient.hpp"
 #include "commands/CommandParser.hpp"
 #include "effects/MixingSampleLoader.hpp"
 
@@ -43,8 +44,11 @@ int main() {
     auto ws_manager = std::make_shared<CAM::API::WebsocketManager>();
     auto pc_manager = std::make_shared<CAM::WebRTC::PeerConnectionManager>();
 
+    auto storage_client = std::make_shared<CAM::Storage::StorageClient>(io_context.get_executor(),
+                                                                        &CAM::Storage::StorageClient::send_http);
+
     CAM::API::Coordinator coordinator(io_context.get_executor(), ws_manager, pc_manager, std::move(*stt_result),
-                                      std::move(mixing_samples));
+                                      std::move(mixing_samples), std::move(storage_client));
     auto ws_callback = coordinator.process_ws_callback();
     auto api_callback = coordinator.process_http_callback();
 

@@ -15,11 +15,13 @@ namespace CAM::WebRTC {
 
         using SignalingCallback = std::function<void(std::string)>;
         using PeerCallback = std::function<void(const std::shared_ptr<PeerConnection>&)>;
+        // the state is Closed or Failed
+        using LeaveCallback = std::function<void(rtc::PeerConnection::State)>;
         using AudioPacketCallback = std::function<void(const rtc::binary&)>;
         using PttCallback = std::function<void(bool active)>;
         using ControlOpenCallback = std::function<void()>;
 
-        PeerConnection(PeerCallback on_join, PeerCallback on_leave, std::string session_id);
+        PeerConnection(PeerCallback on_join, LeaveCallback on_leave, std::string session_id);
         void set_signaling_callback(SignalingCallback callback);
         void initialize_webrtc();
 
@@ -64,6 +66,6 @@ namespace CAM::WebRTC {
         ControlOpenCallback on_control_open_;
         
         PeerCallback on_join_;
-        PeerCallback on_leave_;
+        LeaveCallback on_leave_;
     };
 }

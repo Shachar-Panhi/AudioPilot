@@ -21,7 +21,7 @@ namespace {
 }
 
 namespace CAM::WebRTC {
-    PeerConnection::PeerConnection(PeerCallback on_join, PeerCallback on_leave, std::string session_id)
+    PeerConnection::PeerConnection(PeerCallback on_join, LeaveCallback on_leave, std::string session_id)
     : on_join_(std::move(on_join)), on_leave_(std::move(on_leave)), session_id_(std::move(session_id)) {}
 
     void PeerConnection::set_signaling_callback(SignalingCallback callback) {
@@ -184,7 +184,7 @@ namespace CAM::WebRTC {
         if (state == rtc::PeerConnection::State::Closed || 
             state == rtc::PeerConnection::State::Failed) {
             if (on_leave_) {
-                on_leave_(shared_from_this());
+                on_leave_(state);
             }
         }
     }

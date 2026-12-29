@@ -4,6 +4,7 @@
 #include "webrtc/PeerConnectionManager.hpp"
 #include "call/BridgeManager.hpp"
 #include "call/RoomManager.hpp"
+#include "storage/CallLog.hpp"
 
 #include <memory>
 #include <boost/beast.hpp>
@@ -20,6 +21,7 @@ namespace CAM::API {
             std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager,
             std::shared_ptr<Call::BridgeManager> bridge_manager,
             std::shared_ptr<Call::RoomManager> room_manager,
+            std::shared_ptr<Storage::CallLog> call_log,
             Coordinator& coordinator);
 
         HTTP::response<HTTP::string_body> route(const HTTP::request<HTTP::string_body>& req);
@@ -43,6 +45,7 @@ namespace CAM::API {
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager_;
         std::shared_ptr<Call::BridgeManager> bridge_manager_;
         std::shared_ptr<Call::RoomManager> room_manager_;
+        std::shared_ptr<Storage::CallLog> call_log_;
         Coordinator* coordinator_ = nullptr;
     };
 }

@@ -155,6 +155,11 @@ namespace CAM::Call {
             reference_size_ = 0;
         }
 
+        const auto released = std::chrono::steady_clock::now();
+        const Clip clip{.released_at_ = std::chrono::system_clock::now(),
+                        .length_ = std::chrono::milliseconds(audio_samples.size() * 1000 /
+                                                             Audio::OpusTranscoder::kSampleRate)};
+
         const double duration_sec = static_cast<double>(audio_samples.size()) / Audio::OpusTranscoder::kSampleRate;
         const double reference_sec = static_cast<double>(noise_reference.size()) / Audio::OpusTranscoder::kSampleRate;
 
@@ -164,7 +169,7 @@ namespace CAM::Call {
         if (audio_samples.empty()) {
             // no packets came, e.g. from a blocked mic. the user still waits for a result, so answer as for silence
             if (on_transcript_) {
-                on_transcript_(session_id_, STT::STTHandler::Transcript{});
+                on_transcript_(session_id_, clip, STT::STTHandler::Transcript{});
             }
             return;
         }
@@ -175,8 +180,14 @@ namespace CAM::Call {
                 std::move(audio_samples),
                 std::move(noise_reference),
                 [session_id = session_id_, weak_call = std::weak_ptr(call_alive_),
-                 on_transcript = on_transcript_](
-                    std::expected<STT::STTHandler::Transcript, std::string> transcript_res) {
+                 on_transcript = on_transcript_, clip = clip, released](
+                    std::expected<STT::STTHandler::Transcript, std::string> transcript_res) mutable {
+                    // a refused clip comes back without being transcribed
+                    if (transcript_res || transcript_res.error() != STT::STTQueue::kTooManyWaiting) {
+                        clip.latency_ = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - released);
+                    }
+
                     if (transcript_res) {
                         spdlog::info("[{}] STT Transcription: \"{}\" (confidence {:.2f})", session_id,
                                      transcript_res->text, transcript_res->confidence);
@@ -191,7 +202,7 @@ namespace CAM::Call {
                     }
 
                     if (on_transcript) {
-                        on_transcript(session_id, std::move(transcript_res));
+                        on_transcript(session_id, clip, std::move(transcript_res));
                     }
                 });
         }

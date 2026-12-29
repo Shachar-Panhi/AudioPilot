@@ -1,4 +1,5 @@
 #include "coordinator.hpp"
+#include "EffectEvents.hpp"
 #include "commands/CommandParser.hpp"
 #include "commands/CommandRouter.hpp"
 #include "../utils/Utils.hpp"
@@ -53,17 +54,20 @@ namespace CAM::API {
     Coordinator::Coordinator(boost::asio::any_io_executor executor,
         std::shared_ptr<WebsocketManager> ws_manager,
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager, std::shared_ptr<STT::STTHandler> stt_handler,
-        std::shared_ptr<const Effects::MixingSamples> mixing_samples)
-    : executor_(std::move(executor)), ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
+        std::shared_ptr<const Effects::MixingSamples> mixing_samples,
+        std::shared_ptr<Storage::StorageClient> storage_client)
+    : executor_(std::move(executor)), noise_suppression_(stt_handler && stt_handler->noise_suppression()),
+        ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
         bridge_manager_(std::make_shared<Call::BridgeManager>(std::move(stt_handler),
                                                               make_transcript_callback(),
                                                               std::move(mixing_samples))),
         room_manager_(std::make_shared<Call::RoomManager>()),
-        router_(ws_manager_, pc_manager_, bridge_manager_, room_manager_, *this) {}
+        call_log_(std::make_shared<Storage::CallLog>(std::move(storage_client))),
+        router_(ws_manager_, pc_manager_, bridge_manager_, room_manager_, call_log_, *this) {}
 
     Call::PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
         // called from any thread. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
-        return [this](const std::string& session_id,
+        return [this](const std::string& session_id, const Call::PTTHandler::Clip& clip,
                       std::expected<STT::STTHandler::Transcript, std::string> transcript) {
             SttResultPacket packet;
             packet.status = transcript ? "success" : "error";
@@ -73,23 +77,37 @@ namespace CAM::API {
             packet.text = transcript ? std::move(transcript->text) : std::move(transcript.error());
             auto command = Commands::CommandRouter::route(packet.command);
 
-            boost::asio::post(executor_, [this, session_id, packet = std::move(packet), command]() {
+            auto status = Storage::CommandStatus::kError;
+            if (transcript) {
+                status = packet.command.empty() ? Storage::CommandStatus::kUnrecognized
+                                                : Storage::CommandStatus::kRecognized;
+            }
+            const Storage::VoiceCommand saved{.released_at_ = clip.released_at_,
+                                              .length_ = clip.length_,
+                                              .noise_suppression_ = noise_suppression_,
+                                              .latency_ = clip.latency_,
+                                              .status_ = status};
+
+            boost::asio::post(executor_, [this, session_id, packet = std::move(packet), command, saved]() {
                 send_to_peer(*pc_manager_, session_id, packet);
+                const auto command_id = call_log_->save_command(session_id, saved);
                 if (!packet.command.empty()) {
-                    apply_command(session_id, packet.command, command);
+                    apply_command(session_id, packet.command, command, command_id);
                 }
             });
         };
     }
 
     void Coordinator::apply_command(const std::string& session_id, const std::string& command_text,
-                                    const std::optional<Commands::EffectCommand>& command) {
+                                    const std::optional<Commands::EffectCommand>& command,
+                                    const std::optional<std::string>& command_id) {
         if (!command) {
             // CommandParser returned a form CommandRouter doesn't know, so the two are out of sync
             spdlog::error("[{}] No route for command \"{}\"", session_id, command_text);
             return;
         }
 
+        const auto before = bridge_manager_->effects(session_id);
         auto result = bridge_manager_->apply_command(session_id, *command);
         if (!result) {
             // a backend problem the user can't act on, so it stays in the logs
@@ -101,6 +119,9 @@ namespace CAM::API {
             spdlog::info("[{}] Didn't apply \"{}\": {}", session_id, command_text, *result->refusal_);
         } else {
             spdlog::info("[{}] Applied \"{}\" to their incoming audio", session_id, command_text);
+        }
+        if (before) {
+            call_log_->save_effects(session_id, command_id, effect_events(*command, *before, *result));
         }
         send_effects_update(session_id, result->effects_, std::move(result->refusal_));
     }
@@ -129,11 +150,13 @@ namespace CAM::API {
             
             auto on_peer_join = [](const std::shared_ptr<WebRTC::PeerConnection>&) {};
             // fired from a libdatachannel thread, so hop onto the io executor before touching the managers
-            auto on_peer_leave = [this, session_id](const std::shared_ptr<WebRTC::PeerConnection>&) {
-                boost::asio::post(executor_, [this, session_id]() {
+            auto on_peer_leave = [this, session_id](rtc::PeerConnection::State state) {
+                const auto reason = state == rtc::PeerConnection::State::Failed ? Storage::EndReason::kError
+                                                                                : Storage::EndReason::kDisconnect;
+                boost::asio::post(executor_, [this, session_id, reason]() {
                     // on a bad connection it fires seconds late, when the user may already wait in a new room
                     if (bridge_manager_->contains(session_id)) {
-                        disconnect_session(session_id);
+                        disconnect_session(session_id, reason);
                     }
                 });
             };
@@ -147,7 +170,7 @@ namespace CAM::API {
 
             auto on_ws_join = [](const std::shared_ptr<WebsocketSession>&) {};
             auto on_ws_leave = [this, session_id](const std::shared_ptr<WebsocketSession>&) {
-                disconnect_session(session_id);
+                disconnect_session(session_id, Storage::EndReason::kDisconnect);
                 ws_manager_->remove(session_id);
                 pc_manager_->remove(session_id);
             };
@@ -198,7 +221,7 @@ namespace CAM::API {
                         ApiResponsePacket{.action = "disconnect", .status = std::string(Call::RoomManager::kExpired)});
     }
 
-    void Coordinator::disconnect_session(const std::string& session_id) {
+    void Coordinator::disconnect_session(const std::string& session_id, Storage::EndReason reason) {
         room_manager_->leave(session_id);
 
         if (pc_manager_->contains(session_id)) {
@@ -208,6 +231,7 @@ namespace CAM::API {
         if (bridge_manager_->contains(session_id)) {
             std::string partner_id = bridge_manager_->get_partner(session_id);
             bridge_manager_->remove_bridge(session_id);
+            call_log_->end_call(session_id, reason);
 
             if (pc_manager_->contains(partner_id)) {
                 pc_manager_->get_peer(partner_id)->close();

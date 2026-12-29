@@ -45,9 +45,13 @@ namespace CAM::STT {
         void transcribe_async(const std::string& session_id, std::vector<float> pcm_samples,
                               std::vector<float> noise_reference, TranscribeCallback callback);
 
-    private:
-        explicit STTHandler(std::vector<std::unique_ptr<STTWorker>> workers);
+        // whether clips go through noise suppression before Whisper
+        [[nodiscard]] bool noise_suppression() const noexcept { return noise_suppression_; }
 
+    private:
+        STTHandler(std::vector<std::unique_ptr<STTWorker>> workers, bool noise_suppression);
+
+        bool noise_suppression_;
         std::vector<std::unique_ptr<STTWorker>> workers_;
         STTQueue queue_; // after workers_, so its threads stop before the workers are destroyed
     };

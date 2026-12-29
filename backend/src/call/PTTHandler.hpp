@@ -5,6 +5,7 @@
 #include <rtc/rtc.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -36,10 +37,18 @@ namespace CAM::Call {
         // user starts speaking. real recordings showed up to ~0.75s of a command arriving before it
         static constexpr size_t kPreRollSamples = Audio::OpusTranscoder::kSampleRate * 3 / 4; // 0.75s
 
-        // called with the session id and either the transcript or an error, from an STT worker thread, or from stop()
-        // when the clip is refused or empty
-        using TranscriptCallback =
-            std::function<void(const std::string&, std::expected<STT::STTHandler::Transcript, std::string>)>;
+        // the clip a transcript was made from
+        struct Clip {
+            std::chrono::system_clock::time_point released_at_;
+            std::chrono::milliseconds length_{0}; // with the pre-roll
+            // from the release to the transcript, with the wait in the queue. nullopt if it was never transcribed
+            std::optional<std::chrono::milliseconds> latency_;
+        };
+
+        // called with the session id, the clip and either the transcript or an error, from an STT worker thread, or
+        // from stop() when the clip is refused or empty
+        using TranscriptCallback = std::function<void(const std::string&, const Clip&,
+                                                      std::expected<STT::STTHandler::Transcript, std::string>)>;
 
         static std::expected<std::unique_ptr<PTTHandler>, std::string>
         create(std::string session_id, std::shared_ptr<STT::STTHandler> stt_handler, TranscriptCallback on_transcript);

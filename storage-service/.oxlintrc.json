@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc", "node", "vitest"],
+  "rules": {
+    "vitest/expect-expect": ["warn", { "assertFunctionNames": ["expect", "expectRejected"] }]
+  }
+}
