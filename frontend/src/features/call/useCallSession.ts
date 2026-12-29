@@ -6,7 +6,7 @@ import { useControlChannel } from './hooks/useControlChannel';
 import { useMicrophone } from './hooks/useMicrophone';
 import { usePushToTalk } from './hooks/usePushToTalk';
 import { useSignaling } from './hooks/useSignaling';
-import { makeInviteLink, readInvitedRoom, removeInviteFromUrl } from './inviteLink';
+import { findRoomId, makeInviteLink, readInvitedRoom, removeInviteFromUrl } from './inviteLink';
 import { clearToasts, hideWorkingToast, showToast, showWorkingToast, type ToastKind } from './toasts';
 import { createPeerConnection, type PeerConnection } from './webrtc/peerConnection';
 
@@ -205,20 +205,30 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   }, [apiUrl, appendLog]);
 
   // the call itself starts with the match, which the server sends to both users
-  const joinRoom = useCallback(async () => {
+  const joinRoom = useCallback(async (roomId: string) => {
     if (!sessionIdRef.current || isRoomRequestedRef.current) return;
     isRoomRequestedRef.current = true;
     clearToasts();
     appendLog('Joining the call...', 'sent');
     try {
-      await requestJoinRoom(apiUrl, sessionIdRef.current, invitedRoomId);
+      await requestJoinRoom(apiUrl, sessionIdRef.current, roomId);
     } catch (err: unknown) {
       appendLog(describeHttpError(err, "Couldn't join the call"), 'error');
       if (isMountedRef.current && isDeadLink(err)) forgetInvite();
     } finally {
       isRoomRequestedRef.current = false;
     }
-  }, [apiUrl, invitedRoomId, appendLog, forgetInvite]);
+  }, [apiUrl, appendLog, forgetInvite]);
+
+  const joinWithLink = useCallback((link: string) => {
+    const roomId = findRoomId(link);
+    if (roomId) {
+      joinRoom(roomId);
+    } else {
+      clearToasts();
+      appendLog("That's not an invite link.", 'error');
+    }
+  }, [joinRoom, appendLog]);
 
   // closes the user's room, even if nobody joined. the server confirms it with a disconnect over the WebSocket
   const leaveRoom = useCallback(async () => {
@@ -239,5 +249,5 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     appendLog('Microphone access released and call ended.', 'system');
   }, [leaveRoom, appendLog, cleanupCall]);
 
-  return { messages, isConnected, isConnecting, inviteLink, invitedRoomId, isInCall, isPttActive, isMuted, effects, connectToServer, createRoom, joinRoom, leaveRoom, stopCall, setPtt, toggleMute, openMicMeter };
+  return { messages, isConnected, isConnecting, inviteLink, invitedRoomId, isInCall, isPttActive, isMuted, effects, connectToServer, createRoom, joinRoom, joinWithLink, leaveRoom, stopCall, setPtt, toggleMute, openMicMeter };
 };

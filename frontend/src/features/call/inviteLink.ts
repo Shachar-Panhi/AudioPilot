@@ -7,8 +7,11 @@ export const makeInviteLink = (roomId: string): string => {
   return url.href;
 };
 
+// empty if there's no invite link in the text. it works without the http:// too, since the UI shows links that way
+export const findRoomId = (text: string): string => text.match(new RegExp(`[?&]${ROOM_PARAM}=([^&#\\s]+)`))?.[1] ?? '';
+
 // empty if the page wasn't opened with an invite link
-export const readInvitedRoom = (): string => new URLSearchParams(window.location.search).get(ROOM_PARAM) ?? '';
+export const readInvitedRoom = (): string => findRoomId(window.location.search);
 
 // each link works once, so a refresh shouldn't offer to join again
 export const removeInviteFromUrl = () => window.history.replaceState(null, '', window.location.pathname);

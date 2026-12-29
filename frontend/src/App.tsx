@@ -3,17 +3,16 @@ import { useCallSession } from './features/call/useCallSession';
 import { CallControls } from './components/CallControls';
 import { CallTimer } from './components/CallTimer';
 import { EffectTiles } from './components/EffectTiles';
+import { HomeView } from './components/HomeView';
 import { WaveIcon } from './components/icons';
 import { InviteLink } from './components/InviteLink';
 import { MessageList } from './components/MessageList';
-import { StartView } from './components/StartView';
+import { PILL_BUTTON, QUIET_BUTTON, StartView } from './components/StartView';
 import { Toasts } from './components/Toasts';
 import { VoiceCommands } from './components/VoiceCommands';
 
-const PILL_BUTTON = 'group h-15 px-9 flex items-center gap-3 rounded-full bg-[#123b38] text-teal-300 text-lg font-semibold hover:bg-[#17524d] transition-colors';
-
 export default function App() {
-  const { messages, isConnected, isConnecting, inviteLink, invitedRoomId, isInCall, isPttActive, isMuted, effects, connectToServer, createRoom, joinRoom, leaveRoom, stopCall, setPtt, toggleMute, openMicMeter } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const { messages, isConnected, isConnecting, inviteLink, invitedRoomId, isInCall, isPttActive, isMuted, effects, connectToServer, createRoom, joinRoom, joinWithLink, leaveRoom, stopCall, setPtt, toggleMute, openMicMeter } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
   const isReady = isConnected && !isInCall;
 
   return (
@@ -37,18 +36,13 @@ export default function App() {
           )}
 
           {isReady && !inviteLink && !invitedRoomId && (
-            <StartView title="AudioPilot" text="Create a room, then send your partner the link.">
-              <button onClick={createRoom} className={PILL_BUTTON}>
-                <WaveIcon className="size-6.5" />
-                Create room
-              </button>
-            </StartView>
+            <HomeView onCreate={createRoom} onJoin={joinWithLink} />
           )}
 
           {isReady && inviteLink && (
             <StartView title="Waiting for your partner…" text={`Send them this link. It works for one person, for ${INVITE_LIFETIME}.`} isWaiting>
               <InviteLink link={inviteLink} />
-              <button onClick={leaveRoom} className="h-11 px-5 rounded-full text-zinc-300 font-semibold hover:bg-zinc-700 hover:text-zinc-100 transition-colors">
+              <button onClick={leaveRoom} className={QUIET_BUTTON}>
                 Cancel
               </button>
             </StartView>
@@ -56,7 +50,7 @@ export default function App() {
 
           {isReady && !inviteLink && invitedRoomId && (
             <StartView title="You're invited to a call" text="Your partner is waiting for you.">
-              <button onClick={joinRoom} className={PILL_BUTTON}>
+              <button onClick={() => joinRoom(invitedRoomId)} className={PILL_BUTTON}>
                 <WaveIcon className="size-6.5" />
                 Join call
               </button>

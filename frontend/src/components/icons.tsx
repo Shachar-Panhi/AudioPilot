@@ -57,6 +57,9 @@ export const DotsIcon = ({ className }: { className: string }) => <LineIcon d="M
 export const CopyIcon = ({ className }: { className: string }) => (
   <LineIcon d="M9 9h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2zM5 15H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" className={className} />
 );
+export const LinkIcon = ({ className }: { className: string }) => (
+  <LineIcon d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" className={className} />
+);
 export const LeaveIcon = ({ className }: { className: string }) => (
   <LineIcon d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9" className={className} />
 );

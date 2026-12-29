@@ -35,8 +35,9 @@ To try a change by hand, press **Create room**, copy the link, open it in a seco
 | `src/features/call/toasts.tsx` | Shows, updates and clears the toasts, and picks each one's icon. |
 | `src/features/call/inviteLink.ts` | Builds the invite link, and reads or removes the room in the page's address. |
 | `src/features/call/constants.ts` | Audio and PTT settings, and how long an invite link works. |
-| `src/components/StartView.tsx` | The layout of every view outside a call. |
-| `src/components/InviteLink.tsx` | The invite link with its Copy button. |
+| `src/components/StartView.tsx` | The layout and button styles of every view outside a call. |
+| `src/components/HomeView.tsx` | Creating a room, or pasting an invite link to join one. |
+| `src/components/InviteLink.tsx`, `CutButton.tsx` | The invite link with its Copy button, and the button shape it shares with `HomeView`. |
 | `src/components/CallControls.tsx` | Mute, the hold button with its countdown, and End. |
 | `src/components/VoiceBars.tsx` | The bars that follow the user's voice while they hold the button. |
 | `src/components/EffectTiles.tsx` | One tile per effect, from `effects`. |
@@ -85,7 +86,7 @@ When adding a packet type:
 ## Rooms
 
 - The page connects as soon as it opens. "Try again" only shows when there's no connection.
-- Outside a call, the view depends on two values from `useCallSession`: `inviteLink` is set while the user waits in the room they created, and `invitedRoomId` while they can still join the room from the link they opened. With neither, they can create a room.
+- Outside a call, the view depends on two values from `useCallSession`: `inviteLink` is set while the user waits in the room they created, and `invitedRoomId` while they can still join the room from the link they opened. With neither, `HomeView` lets them create a room or paste a link.
 - The invite link is the page's own address with the room ID in its query. The ID goes to the backend in the JSON body, never in a URL.
 - **The WebSocket decides when waiting ends**, not an HTTP reply: `match` when someone joins, `disconnect` when the room is cancelled or expires, or the socket closing.
 - A link works for one call, so `forgetInvite()` drops it from the state and the address on `match`, or when the server says it's dead (`isDeadLink()`). After a network error it stays, so the user can try again. A new status for a dead link goes in `isDeadLink()` too.
@@ -129,7 +130,7 @@ When adding a packet type:
 
 ## Code conventions
 
-- **Long-lived state lives in `useCallSession`**, except `isConnected` and `isConnecting` (`useSignaling`), `isPttActive` (`usePushToTalk`) and `isMuted` (`useMicrophone`), which it passes on. Components get state and actions from it and keep only local UI state (the "Copied" flag, the call timer, the PTT countdown).
+- **Long-lived state lives in `useCallSession`**, except `isConnected` and `isConnecting` (`useSignaling`), `isPttActive` (`usePushToTalk`) and `isMuted` (`useMicrophone`), which it passes on. Components get state and actions from it and keep only local UI state (the pasted link, the "Copied" flag, the call timer, the PTT countdown).
 - **Every value an async handler reads must also be kept in a ref** (`sessionIdRef`, `isInCallRef`, `pttActiveRef`, …), because WebSocket, control channel and timer callbacks would otherwise see stale state. When adding such state, update the ref and the `useState` together.
 - Wrap functions the hooks return or use in `useCallback` with complete dependency lists. React Compiler isn't enabled, so nothing memoises for you. If `cleanupCall` or `closeSignaling` changed between renders, the unmount cleanup would run and drop the connection.
 - Guard `setState` after `await` with `isMountedRef`. Before closing the WebSocket, set its `on*` handlers to `null`, as `closeSignaling` does.
