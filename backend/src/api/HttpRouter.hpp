@@ -26,7 +26,6 @@ namespace CAM::API {
 
     private:
         static HTTP::response<HTTP::string_body> handle_options(const HTTP::request<HTTP::string_body>& req);
-        HTTP::response<HTTP::string_body> handle_call(const HTTP::request<HTTP::string_body>& req);
         HTTP::response<HTTP::string_body> handle_create_room(const HTTP::request<HTTP::string_body>& req);
         HTTP::response<HTTP::string_body> handle_join_room(const HTTP::request<HTTP::string_body>& req);
         HTTP::response<HTTP::string_body> handle_end_call(const HTTP::request<HTTP::string_body>& req);

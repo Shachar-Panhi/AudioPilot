@@ -34,9 +34,6 @@ namespace CAM::API {
         }
 
         if (req.method() == HTTP::verb::post) {
-            if (req.target() == "/api/call") {
-                return handle_call(req);
-            }
             if (req.target() == "/api/create_room") {
                 return handle_create_room(req);
             }
@@ -60,35 +57,6 @@ namespace CAM::API {
         res.keep_alive(req.keep_alive());
         res.prepare_payload();
         return res;
-    }
-
-    HTTP::response<HTTP::string_body> HttpRouter::handle_call(const HTTP::request<HTTP::string_body>& req) {
-        auto body = CAM::Utils::parse_json<HttpCallRequest>(req.body());
-        if (!body) {
-            return make_json_response(HTTP::status::bad_request,
-                R"({"status":"invalid_body"})", req.version(), req.keep_alive());
-        }
-
-        const std::string& session_id = body->session_id;
-        const std::string& target_id = body->target_session_id;
-
-        if (target_id == session_id) {
-            return make_json_response(HTTP::status::bad_request,
-                R"({"status":"cannot_call_self"})", req.version(), req.keep_alive());
-        }
-
-        if (!ws_manager_->contains(target_id) || bridge_manager_->contains(target_id)) {
-            return make_json_response(HTTP::status::not_found,
-                R"({"status":"failed"})", req.version(), req.keep_alive());
-        }
-
-        if (!start_call(session_id, target_id)) {
-            return make_json_response(HTTP::status::not_found,
-                R"({"status":"failed"})", req.version(), req.keep_alive());
-        }
-
-        return make_json_response(HTTP::status::ok,
-            R"({"status":"success"})", req.version(), req.keep_alive());
     }
 
     bool HttpRouter::start_call(const std::string& session1_id, const std::string& session2_id) {

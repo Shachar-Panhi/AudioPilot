@@ -8,7 +8,6 @@
 using CAM::API::ApiResponsePacket;
 using CAM::API::ConnectionPacket;
 using CAM::API::EffectsUpdatePacket;
-using CAM::API::HttpCallRequest;
 using CAM::API::HttpCreateRoomRequest;
 using CAM::API::HttpCreateRoomResponse;
 using CAM::API::HttpEndCallRequest;
@@ -78,13 +77,6 @@ TEST_CASE("Server packets serialize with the field names the frontend expects", 
 }
 
 TEST_CASE("HTTP request bodies from the frontend parse", "[JsonUtils]") {
-    SECTION("/api/call") {
-        const auto request = parse_json<HttpCallRequest>(R"({"session_id":"a","target_session_id":"b"})");
-        REQUIRE(request);
-        CHECK(request->session_id == "a");
-        CHECK(request->target_session_id == "b");
-    }
-
     SECTION("/api/create_room") {
         const auto request = parse_json<HttpCreateRoomRequest>(R"({"session_id":"a"})");
         REQUIRE(request);
