@@ -1,0 +1,375 @@
+{
+  "id": "583e6296-7137-4461-a410-2b7a331db2fa",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.call": {
+      "name": "call",
+      "schema": "",
+      "columns": {
+        "call_id": {
+          "name": "call_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "call_ended_at_check": {
+          "name": "call_ended_at_check",
+          "value": "\"call\".\"ended_at\" >= \"call\".\"started_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.effect_event": {
+      "name": "effect_event",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "participant_id": {
+          "name": "participant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "command_id": {
+          "name": "command_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "effect_type": {
+          "name": "effect_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parameters": {
+          "name": "parameters",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "effect_event_participant_id_occurred_at_index": {
+          "name": "effect_event_participant_id_occurred_at_index",
+          "columns": [
+            {
+              "expression": "participant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "effect_event_command_id_index": {
+          "name": "effect_event_command_id_index",
+          "columns": [
+            {
+              "expression": "command_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "effect_event_participant_id_participant_participant_id_fk": {
+          "name": "effect_event_participant_id_participant_participant_id_fk",
+          "tableFrom": "effect_event",
+          "tableTo": "participant",
+          "columnsFrom": [
+            "participant_id"
+          ],
+          "columnsTo": [
+            "participant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "effect_event_command_fk": {
+          "name": "effect_event_command_fk",
+          "tableFrom": "effect_event",
+          "tableTo": "voice_command",
+          "columnsFrom": [
+            "command_id",
+            "participant_id"
+          ],
+          "columnsTo": [
+            "command_id",
+            "participant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "effect_event_effect_type_check": {
+          "name": "effect_event_effect_type_check",
+          "value": "\"effect_event\".\"effect_type\" in ('agc', 'pitch_shift', 'mixing')"
+        },
+        "effect_event_action_check": {
+          "name": "effect_event_action_check",
+          "value": "\"effect_event\".\"action\" in ('enable', 'disable', 'update')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.participant": {
+      "name": "participant",
+      "schema": "",
+      "columns": {
+        "participant_id": {
+          "name": "participant_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "call_id": {
+          "name": "call_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "joined_at": {
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "left_at": {
+          "name": "left_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "end_reason": {
+          "name": "end_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "participant_call_id_index": {
+          "name": "participant_call_id_index",
+          "columns": [
+            {
+              "expression": "call_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "participant_call_id_call_call_id_fk": {
+          "name": "participant_call_id_call_call_id_fk",
+          "tableFrom": "participant",
+          "tableTo": "call",
+          "columnsFrom": [
+            "call_id"
+          ],
+          "columnsTo": [
+            "call_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "participant_left_at_check": {
+          "name": "participant_left_at_check",
+          "value": "\"participant\".\"left_at\" >= \"participant\".\"joined_at\""
+        },
+        "participant_end_reason_check": {
+          "name": "participant_end_reason_check",
+          "value": "\"participant\".\"end_reason\" in ('hangup', 'disconnect', 'error', 'partner_left')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.voice_command": {
+      "name": "voice_command",
+      "schema": "",
+      "columns": {
+        "command_id": {
+          "name": "command_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "participant_id": {
+          "name": "participant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "audio_ms": {
+          "name": "audio_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ns_enabled": {
+          "name": "ns_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stt_latency_ms": {
+          "name": "stt_latency_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "voice_command_participant_id_index": {
+          "name": "voice_command_participant_id_index",
+          "columns": [
+            {
+              "expression": "participant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "voice_command_participant_id_participant_participant_id_fk": {
+          "name": "voice_command_participant_id_participant_participant_id_fk",
+          "tableFrom": "voice_command",
+          "tableTo": "participant",
+          "columnsFrom": [
+            "participant_id"
+          ],
+          "columnsTo": [
+            "participant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "voice_command_command_id_participant_id_unique": {
+          "name": "voice_command_command_id_participant_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "command_id",
+            "participant_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "voice_command_audio_ms_check": {
+          "name": "voice_command_audio_ms_check",
+          "value": "\"voice_command\".\"audio_ms\" >= 0"
+        },
+        "voice_command_stt_latency_ms_check": {
+          "name": "voice_command_stt_latency_ms_check",
+          "value": "\"voice_command\".\"stt_latency_ms\" >= 0"
+        },
+        "voice_command_status_check": {
+          "name": "voice_command_status_check",
+          "value": "\"voice_command\".\"status\" in ('recognized', 'unrecognized', 'error')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

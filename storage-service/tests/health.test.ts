@@ -1,8 +1,9 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, test } from 'vitest';
 import { createApp } from '../src/app.ts';
-import { loadEnv, type Env } from '../src/config.ts';
+import type { Env } from '../src/config.ts';
 import { createDb } from '../src/db/client.ts';
+import { testEnv } from './testDb.ts';
 
 const cleanups: (() => Promise<unknown>)[] = [];
 
@@ -21,7 +22,7 @@ const getHealth = async (env: Env) => {
 };
 
 test('succeeds when the database answers', async () => {
-  const response = await getHealth(loadEnv());
+  const response = await getHealth(testEnv());
 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ status: 'success' });
@@ -29,7 +30,7 @@ test('succeeds when the database answers', async () => {
 
 test('fails when the database is down', async () => {
   // nothing listens on port 1
-  const response = await getHealth({ ...loadEnv(), POSTGRES_PORT: 1 });
+  const response = await getHealth({ ...testEnv(), POSTGRES_PORT: 1 });
 
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({ status: 'database_unavailable' });
