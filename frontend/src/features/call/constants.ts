@@ -10,6 +10,9 @@ export const PTT_MAX_SECONDS = 10;
 // when the countdown shows up
 export const PTT_WARNING_SECONDS = 5;
 
+// how long an invite link works if nobody uses it. must match RoomManager::kRoomLifetime in the backend
+export const INVITE_LIFETIME = '1 hour';
+
 // the backend's Opus decoding and PTT depend on these, so change both sides together
 export const SAMPLE_RATE = 16000;
 export const CHANNEL_COUNT = 1;

@@ -57,6 +57,12 @@ export const ApiResponsePacketSchema = z.object({
   status: z.string(),
 });
 
+// the reply to /api/create_room
+export const CreateRoomResponseSchema = z.object({
+  status: z.string(),
+  room_id: z.string(),
+});
+
 export type MessageType = 'sent' | 'received' | 'system' | 'error';
 
 export interface LogMessage {

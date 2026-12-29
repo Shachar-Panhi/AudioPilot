@@ -58,7 +58,8 @@ namespace CAM::API {
         bridge_manager_(std::make_shared<Call::BridgeManager>(std::move(stt_handler),
                                                               make_transcript_callback(),
                                                               std::move(mixing_samples))),
-        router_(ws_manager_, pc_manager_, bridge_manager_, *this) {}
+        room_manager_(std::make_shared<Call::RoomManager>()),
+        router_(ws_manager_, pc_manager_, bridge_manager_, room_manager_, *this) {}
 
     Call::PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
         // called from any thread. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
@@ -129,7 +130,12 @@ namespace CAM::API {
             auto on_peer_join = [](const std::shared_ptr<WebRTC::PeerConnection>&) {};
             // fired from a libdatachannel thread, so hop onto the io executor before touching the managers
             auto on_peer_leave = [this, session_id](const std::shared_ptr<WebRTC::PeerConnection>&) {
-                boost::asio::post(executor_, [this, session_id]() { disconnect_session(session_id); });
+                boost::asio::post(executor_, [this, session_id]() {
+                    // on a bad connection it fires seconds late, when the user may already wait in a new room
+                    if (bridge_manager_->contains(session_id)) {
+                        disconnect_session(session_id);
+                    }
+                });
             };
 
             auto peer_connection = std::make_shared<WebRTC::PeerConnection>(on_peer_join, on_peer_leave, session_id);
@@ -171,7 +177,30 @@ namespace CAM::API {
         };
     }
 
+    void Coordinator::schedule_room_expiry(const std::string& room_id) {
+        // the handler keeps the timer alive. closing the room doesn't cancel it, but expire_room() does nothing then
+        auto timer = std::make_shared<boost::asio::steady_timer>(executor_, Call::RoomManager::kRoomLifetime);
+        timer->async_wait([this, timer, room_id](const boost::system::error_code& errc) {
+            if (!errc) {
+                expire_room(room_id);
+            }
+        });
+    }
+
+    void Coordinator::expire_room(const std::string& room_id) {
+        const auto creator_id = room_manager_->expire(room_id);
+        if (!creator_id) {
+            return;
+        }
+
+        spdlog::info("[{}] Their room expired", *creator_id);
+        send_to_session(*ws_manager_, *creator_id,
+                        ApiResponsePacket{.action = "disconnect", .status = std::string(Call::RoomManager::kExpired)});
+    }
+
     void Coordinator::disconnect_session(const std::string& session_id) {
+        room_manager_->leave(session_id);
+
         if (pc_manager_->contains(session_id)) {
             pc_manager_->get_peer(session_id)->close();
         }

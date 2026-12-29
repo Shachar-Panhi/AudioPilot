@@ -4,6 +4,7 @@
 #include "WebsocketManager.hpp"
 #include "webrtc/PeerConnectionManager.hpp"
 #include "call/BridgeManager.hpp"
+#include "call/RoomManager.hpp"
 #include "HttpRouter.hpp"
 
 #include <functional>
@@ -31,7 +32,13 @@ namespace CAM::API {
         WsCallback process_ws_callback(); 
         ApiCallback process_http_callback();  
         
+        // ends the call if the user is in one, and closes their room
         void disconnect_session(const std::string& session_id);
+
+        // expires the room after RoomManager::kRoomLifetime, unless someone joined by then
+        void schedule_room_expiry(const std::string& room_id);
+        // tells the creator if the room expired. must run on the io executor
+        void expire_room(const std::string& room_id);
 
         // sends the user their effects, e.g. at the start of a call. must run on the io executor
         void send_effects_update(const std::string& session_id);
@@ -49,6 +56,7 @@ namespace CAM::API {
         std::shared_ptr<WebsocketManager> ws_manager_;    
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager_;    
         std::shared_ptr<Call::BridgeManager> bridge_manager_;
+        std::shared_ptr<Call::RoomManager> room_manager_;
         HttpRouter router_;
     };
 }

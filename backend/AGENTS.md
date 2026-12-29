@@ -60,7 +60,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 | Folder in `src/` | What goes in it |
 |---|---|
 | `api/` | The server: HTTP, WebSockets, `Coordinator`, and the wire format (`types.hpp`) |
-| `call/` | A running call: `Bridge`, `CallPipeline`, `PTTHandler` |
+| `call/` | Rooms (`RoomManager`) and a running call: `Bridge`, `CallPipeline`, `PTTHandler` |
 | `webrtc/` | The peer connections |
 | `stt/` | Turning a PTT clip into a transcript |
 | `commands/` | Turning a transcript into a command |
@@ -120,6 +120,12 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - `apply_command()` is where an effect takes its voice command. It has a branch for every `EffectCommand`, and a new command doesn't compile until it gets one. It runs on the io thread while `process()` runs on the RTP thread.
   - `reset` puts every effect back the way it is at the start of a call: the AGC is turned off and reset, so its gain goes straight back to unity and it forgets the speech it heard, and the mixer is stopped. The pitch shift is only turned off, not reset: turning it off already brings the voice back on time within a frame, and dropping what it buffered would only add a click.
   - A new effect in the pipeline gets a member of its own type and a place in `effects_` in the constructor, and must be turned off in `reset_effects()` too.
+- `RoomManager` (`src/call/RoomManager.hpp`) keeps track of who is in which two-person room. It only deals with IDs, so its tests need no WebRTC. `HttpRouter::start_call()` starts the call when the second user joins.
+  - A room is for one call. When either user ends the call or disconnects, `Coordinator::disconnect_session()` closes it for both and its link is dead. It also closes the room of a creator who's still waiting.
+  - A room nobody joins within `kRoomLifetime` expires. `Coordinator` starts a timer for each room and tells the creator with a `disconnect` whose status is `kExpired`. The timer isn't cancelled when the room closes, because `expire()` ignores closed and full rooms.
+  - Its errors are also the statuses the frontend gets. A new one needs an HTTP code in `HttpRouter::make_room_error()` and a text in the frontend's `STATUS_TEXTS`.
+  - A peer connection can report that it closed seconds after its call ended. So `on_peer_leave` only disconnects a user who's in a call. Otherwise it would close the room they've created since.
+- Room IDs go in JSON bodies, never in the URL path. **Never send a user's session ID to anyone else.** The backend trusts the `session_id` in a request, so whoever has one can act as that user.
 - `PeerConnection` opens the control channel (`kControlChannelLabel`) for each call: a reliable, ordered DataChannel that carries PTT, `stt_result` and `effects_update`. New messages that belong to a call go there too.
   - Automatic negotiation is off, because creating the channel would otherwise send the offer before everything is set up. `initialize_webrtc()` sends it last.
   - `PeerConnection` objects are reused for the user's next call, but the channel isn't. It gets its own copies of the callbacks, so a late event can't reach the next call.
@@ -136,7 +142,7 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`. If a user can run into a new error status, give it a text in `STATUS_TEXTS` in `frontend/src/features/call/api/callApi.ts`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.
 - Resource-owning classes delete copy and move.
-- **Threading:** libdatachannel callbacks and the STT workers run on their own threads. `boost::asio::post` to the io executor before touching `WebsocketManager`, `PeerConnectionManager` or `BridgeManager`.
+- **Threading:** libdatachannel callbacks and the STT workers run on their own threads. `boost::asio::post` to the io executor before touching `WebsocketManager`, `PeerConnectionManager`, `BridgeManager` or `RoomManager`. They have no locks. HTTP requests are handled there one at a time, which is why two users can't take the last place in a room.
 - Tunable numbers are `static constexpr` members with a comment saying why the value was chosen.
 
 ## Voice commands

@@ -21,6 +21,23 @@ export const WaveIcon = ({ className }: { className: string }) => (
   </svg>
 );
 
+const LOGO_BARS = ['M6 14v4', 'M11 9v14', 'M16 6v20', 'M21 11v10', 'M26 14v4'];
+
+// the same picture as public/favicon.svg
+export const LogoIcon = ({ isMoving, className }: { isMoving: boolean; className: string }) => (
+  <svg viewBox="0 0 32 32" fill="none" strokeWidth="3" strokeLinecap="round" aria-hidden="true" className={`stroke-teal-400 ${className}`}>
+    <rect width="32" height="32" rx="8" className="fill-zinc-900 stroke-none" />
+    {LOGO_BARS.map((bar, i) => (
+      <path
+        key={bar}
+        d={bar}
+        style={{ animationDelay: `${(i % 3) * -0.3}s` }}
+        className={`origin-center [transform-box:fill-box] ${isMoving ? 'motion-safe:animate-wave' : ''}`}
+      />
+    ))}
+  </svg>
+);
+
 export const MicIcon = ({ isOff, className }: { isOff: boolean; className: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
     <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
@@ -37,6 +54,12 @@ const LineIcon = ({ d, className }: { d: string; className: string }) => (
 export const AlertIcon = ({ className }: { className: string }) => <LineIcon d="M12 5v8M12 18.5v.01" className={className} />;
 export const CloseIcon = ({ className }: { className: string }) => <LineIcon d="M6 6l12 12M18 6L6 18" className={className} />;
 export const DotsIcon = ({ className }: { className: string }) => <LineIcon d="M5 12v.01M12 12v.01M19 12v.01" className={className} />;
+export const CopyIcon = ({ className }: { className: string }) => (
+  <LineIcon d="M9 9h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2zM5 15H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" className={className} />
+);
+export const LinkIcon = ({ className }: { className: string }) => (
+  <LineIcon d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" className={className} />
+);
 export const LeaveIcon = ({ className }: { className: string }) => (
   <LineIcon d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9" className={className} />
 );

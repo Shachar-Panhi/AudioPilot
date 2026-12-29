@@ -21,9 +21,18 @@ namespace CAM::API {
         std::optional<std::string> sdpMid;
     };
 
-    struct HttpCallRequest {
+    struct HttpCreateRoomRequest {
         std::string session_id;
-        std::string target_session_id;
+    };
+
+    struct HttpCreateRoomResponse {
+        std::string status;
+        std::string room_id;
+    };
+
+    struct HttpJoinRoomRequest {
+        std::string session_id;
+        std::string room_id;
     };
 
     struct HttpEndCallRequest {

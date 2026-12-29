@@ -52,6 +52,8 @@ const handlePacket = async (rawPacket: unknown, handlers: SignalingHandlers) => 
 
 export const useSignaling = (wsUrl: string, appendLog: AppendLog) => {
   const [isConnected, setIsConnected] = useState<boolean>(false);
+  // true from the start, because the page connects as soon as it opens
+  const [isConnecting, setIsConnecting] = useState<boolean>(true);
   const wsRef = useRef<WebSocket | null>(null);
 
   const closeSignaling = useCallback(() => {
@@ -72,10 +74,12 @@ export const useSignaling = (wsUrl: string, appendLog: AppendLog) => {
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
     let wasOpen = false;
+    setIsConnecting(true);
 
     ws.onopen = () => {
       wasOpen = true;
       setIsConnected(true);
+      setIsConnecting(false);
       appendLog('WebSocket connected. Waiting for connection target.', 'system');
     };
 
@@ -90,6 +94,7 @@ export const useSignaling = (wsUrl: string, appendLog: AppendLog) => {
     // also runs after a failed connection, so there's no need for onerror
     ws.onclose = () => {
       setIsConnected(false);
+      setIsConnecting(false);
       handlers.onClose();
       appendLog(wasOpen ? 'Lost the connection to the server.' : "Couldn't reach the server.", 'error');
       wsRef.current = null;
@@ -102,5 +107,5 @@ export const useSignaling = (wsUrl: string, appendLog: AppendLog) => {
     }
   }, []);
 
-  return { isConnected, openSignaling, closeSignaling, sendSignal };
+  return { isConnected, isConnecting, openSignaling, closeSignaling, sendSignal };
 };
