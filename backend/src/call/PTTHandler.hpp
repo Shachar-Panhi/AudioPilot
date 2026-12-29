@@ -20,8 +20,9 @@ namespace CAM::Call {
 
     class PTTHandler {
     public:
-        // caps memory and STT cost if PTT is left held down (whisper handles 30s at most anyway)
-        static constexpr size_t kMaxPttDurationSec = 30;
+        // caps memory and STT cost if PTT is left held down. counted from the press, so the pre-roll comes on top.
+        // the frontend counts it down, so it must match PTT_MAX_SECONDS there
+        static constexpr size_t kMaxPttDurationSec = 10;
         static constexpr size_t kMaxPttSamples = kMaxPttDurationSec * Audio::OpusTranscoder::kSampleRate;
 
         // short packet gaps (up to 100ms) are filled with opus concealment so words aren't glued together.
@@ -36,7 +37,7 @@ namespace CAM::Call {
         static constexpr size_t kPreRollSamples = Audio::OpusTranscoder::kSampleRate * 3 / 4; // 0.75s
 
         // called with the session id and either the transcript or an error, from an STT worker thread, or from stop()
-        // when the clip is refused
+        // when the clip is refused or empty
         using TranscriptCallback =
             std::function<void(const std::string&, std::expected<STT::STTHandler::Transcript, std::string>)>;
 

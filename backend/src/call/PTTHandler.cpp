@@ -124,7 +124,7 @@ namespace CAM::Call {
             return;
         }
 
-        const size_t max_size = reference_size_ + kMaxPttSamples;
+        const size_t max_size = reference_size_ + kPreRollSamples + kMaxPttSamples;
         const size_t remaining = max_size - audio_.size();
         if (remaining == 0) {
             return;
@@ -161,7 +161,15 @@ namespace CAM::Call {
         spdlog::info("[{}] PTT stopped - transcribing {:.2f}s of audio ({:.2f}s noise reference)",
                      session_id_, duration_sec, reference_sec);
 
-        if (stt_handler_ && !audio_samples.empty()) {
+        if (audio_samples.empty()) {
+            // no packets came, e.g. from a blocked mic. the user still waits for a result, so answer as for silence
+            if (on_transcript_) {
+                on_transcript_(session_id_, STT::STTHandler::Transcript{});
+            }
+            return;
+        }
+
+        if (stt_handler_) {
             stt_handler_->transcribe_async(
                 session_id_,
                 std::move(audio_samples),

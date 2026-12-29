@@ -57,7 +57,7 @@ export const ApiResponsePacketSchema = z.object({
   status: z.string(),
 });
 
-export type MessageType = 'sent' | 'received' | 'system';
+export type MessageType = 'sent' | 'received' | 'system' | 'error';
 
 export interface LogMessage {
   id: number;
@@ -66,3 +66,9 @@ export interface LogMessage {
 }
 
 export type AppendLog = (text: string, type: MessageType) => void;
+
+export interface MicMeter {
+  // RMS of the last moment, 0 to 1
+  readLevel: () => number;
+  close: () => void;
+}

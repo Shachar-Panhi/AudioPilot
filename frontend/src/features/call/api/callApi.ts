@@ -17,5 +17,14 @@ export const requestEndCall = async (apiUrl: string, sessionId: string): Promise
   await axios.post(`${apiUrl}/api/end_call`, { session_id: sessionId });
 };
 
-export const describeHttpError = (err: unknown): string =>
-  axios.isAxiosError(err) ? err.response?.data?.status || err.message : String(err);
+// the statuses a user can run into, from backend/src/api/HttpRouter.cpp
+const STATUS_TEXTS: Record<string, string> = {
+  failed: "that ID isn't connected, or is already in a call.",
+  cannot_call_self: "that's your own ID.",
+};
+
+export const describeHttpError = (err: unknown): string => {
+  if (!axios.isAxiosError(err)) return String(err);
+  const status = err.response?.data?.status;
+  return STATUS_TEXTS[status] || status || err.message;
+};
