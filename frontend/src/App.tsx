@@ -10,7 +10,7 @@ import { Toasts } from './components/Toasts';
 import { VoiceCommands } from './components/VoiceCommands';
 
 export default function App() {
-  const { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute, openMicMeter } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
   const [targetId, setTargetId] = useState('');
 
   return (
@@ -96,6 +96,7 @@ export default function App() {
                 onPtt={setPtt}
                 onToggleMute={toggleMute}
                 onEndCall={stopCall}
+                openMicMeter={openMicMeter}
               />
             </>
           )}

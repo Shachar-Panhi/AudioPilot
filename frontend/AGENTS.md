@@ -26,7 +26,7 @@ To try a change by hand, open two tabs, press **Connect** in both, paste one tab
 | `src/App.tsx` | The page: header and call card (one view per state). Passes the hardcoded backend URLs into `useCallSession`. |
 | `src/features/call/useCallSession.ts` | The only hook components use. Connects the files below, and keeps the log, session, call and effects state. |
 | `src/features/call/hooks/useSignaling.ts` | The WebSocket: opens and closes it, parses packets, sends packets. |
-| `src/features/call/hooks/useMicrophone.ts` | Asks for the mic, mutes it and releases it. |
+| `src/features/call/hooks/useMicrophone.ts` | Asks for the mic, mutes it, measures how loud it is and releases it. |
 | `src/features/call/hooks/useControlChannel.ts` | The control channel: handles its messages and sends packets. |
 | `src/features/call/hooks/usePushToTalk.ts` | The PTT keys, release tail and state. |
 | `src/features/call/webrtc/peerConnection.ts` | One `RTCPeerConnection` per call: offer and answer, ICE, tracks. |
@@ -35,6 +35,7 @@ To try a change by hand, open two tabs, press **Connect** in both, paste one tab
 | `src/features/call/toasts.tsx` | Shows, updates and clears the toasts, and picks each one's icon. |
 | `src/features/call/constants.ts` | Audio and PTT settings. |
 | `src/components/CallControls.tsx` | Mute, the hold button with its countdown, and End. |
+| `src/components/VoiceBars.tsx` | The bars that follow the user's voice while they hold the button. |
 | `src/components/EffectTiles.tsx` | One tile per effect, from `effects`. |
 | `src/components/VoiceCommands.tsx` | The panel that lists the voice commands. |
 | `src/components/Toasts.tsx` | Where the toasts appear: position, timing and look. |
@@ -92,6 +93,7 @@ When adding a packet type:
 - Hold the round button or **Ctrl+Space** to start. Both go through `setPtt` in `usePushToTalk`.
 - Keys: releasing either one stops it, and so does the window losing focus, because the key release then goes to another window. Repeats don't start it again, but they still need `preventDefault`, or releasing Space clicks the focused button, like End.
 - Button: it captures the pointer, so letting go anywhere stops it. Plain Space works while it's focused.
+- While PTT is on, `VoiceBars` covers Mute and End and shows the real mic level, so flat bars mean the mic isn't picking the user up. Don't animate them on their own.
 - On release, the stop message is delayed by `PTT_RELEASE_TAIL_MS` so the end of the last word reaches the server. Pressing again inside that window cancels the stop and keeps the same recording going.
 - PTT messages go over the control channel, and the backend doesn't confirm them. If the channel isn't open on start, PTT is turned back off in the UI.
 - After `PTT_MAX_SECONDS` the backend ignores the audio, but PTT stays on until the stop message. The UI counts down the last `PTT_WARNING_SECONDS`, then asks the user to release.

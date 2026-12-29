@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { PTT_MAX_SECONDS, PTT_WARNING_SECONDS } from '../features/call/constants';
+import type { MicMeter } from '../types';
 import { MicIcon, PhoneIcon, WaveIcon } from './icons';
+import { VoiceBars } from './VoiceBars';
 
 interface CallControlsProps {
   isPttActive: boolean;
@@ -8,9 +10,10 @@ interface CallControlsProps {
   onPtt: (active: boolean) => void;
   onToggleMute: () => void;
   onEndCall: () => void;
+  openMicMeter: () => MicMeter | null;
 }
 
-export const CallControls = ({ isPttActive, isMuted, onPtt, onToggleMute, onEndCall }: CallControlsProps) => {
+export const CallControls = ({ isPttActive, isMuted, onPtt, onToggleMute, onEndCall, openMicMeter }: CallControlsProps) => {
   const [secondsLeft, setSecondsLeft] = useState(PTT_MAX_SECONDS);
 
   useEffect(() => {
@@ -26,6 +29,9 @@ export const CallControls = ({ isPttActive, isMuted, onPtt, onToggleMute, onEndC
   // where the ring should be when this second is over, so it moves smoothly and is empty at 0
   const ringLeft = isTimeShort ? Math.max(0, secondsLeft - 1) / PTT_WARNING_SECONDS : 1;
 
+  // the voice bars take their place while the user talks
+  const sideButton = `w-1/2 transition ${isPttActive ? 'opacity-0 pointer-events-none' : ''}`;
+
   const describePtt = (): string => {
     if (!isPttActive) return 'Hold to command (or Ctrl + Space)';
     if (secondsLeft === 0) return 'Time is up, release to send';
@@ -40,7 +46,7 @@ export const CallControls = ({ isPttActive, isMuted, onPtt, onToggleMute, onEndC
           onClick={onToggleMute}
           aria-label="Mute"
           aria-pressed={isMuted}
-          className={`w-1/2 pl-5 sm:pl-8 flex flex-col sm:flex-row items-start sm:items-center justify-center sm:justify-start gap-1 sm:gap-3 rounded-l-full text-sm sm:text-base font-semibold hover:bg-zinc-900 transition-colors ${
+          className={`${sideButton} pl-5 sm:pl-8 flex flex-col sm:flex-row items-start sm:items-center justify-center sm:justify-start gap-1 sm:gap-3 rounded-l-full text-sm sm:text-base font-semibold hover:bg-zinc-900 ${
             isMuted ? 'text-amber-400' : ''
           }`}
         >
@@ -50,11 +56,12 @@ export const CallControls = ({ isPttActive, isMuted, onPtt, onToggleMute, onEndC
         <button
           onClick={onEndCall}
           aria-label="End call"
-          className="w-1/2 pr-5 sm:pr-8 flex flex-col-reverse sm:flex-row items-end sm:items-center justify-center sm:justify-end gap-1 sm:gap-3 rounded-r-full text-sm sm:text-base font-semibold hover:bg-zinc-900 transition-colors"
+          className={`${sideButton} pr-5 sm:pr-8 flex flex-col-reverse sm:flex-row items-end sm:items-center justify-center sm:justify-end gap-1 sm:gap-3 rounded-r-full text-sm sm:text-base font-semibold hover:bg-zinc-900`}
         >
           End
           <PhoneIcon className="size-7 rotate-135 text-red-400" />
         </button>
+        {isPttActive && <VoiceBars openMicMeter={openMicMeter} isTimeShort={isTimeShort} />}
 
         <button
           onPointerDown={(e) => {

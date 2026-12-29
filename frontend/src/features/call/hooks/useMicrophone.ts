@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import type { MicMeter } from '../../../types';
 import { MIC_CONSTRAINTS } from '../constants';
 
 const stopTracks = (stream: MediaStream) => stream.getTracks().forEach((track) => track.stop());
@@ -54,5 +55,27 @@ export const useMicrophone = () => {
     setIsMuted(false);
   }, []);
 
-  return { isMuted, isMutedRef, toggleMute, setRecordingPtt, acquireMic, releaseMic };
+  // null if there's no mic, or the browser can't measure it
+  const openMicMeter = useCallback((): MicMeter | null => {
+    if (!streamRef.current) return null;
+    const context = new AudioContext();
+    try {
+      const analyser = new AnalyserNode(context, { fftSize: 4096 });
+      context.createMediaStreamSource(streamRef.current).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      return {
+        readLevel: () => {
+          analyser.getFloatTimeDomainData(samples);
+          return Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+        },
+        close: () => void context.close(),
+      };
+    } catch {
+      // Firefox refuses a mic whose sample rate isn't the context's
+      void context.close();
+      return null;
+    }
+  }, []);
+
+  return { isMuted, isMutedRef, toggleMute, setRecordingPtt, acquireMic, releaseMic, openMicMeter };
 };

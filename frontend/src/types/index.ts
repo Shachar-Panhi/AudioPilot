@@ -66,3 +66,9 @@ export interface LogMessage {
 }
 
 export type AppendLog = (text: string, type: MessageType) => void;
+
+export interface MicMeter {
+  // RMS of the last moment, 0 to 1
+  readLevel: () => number;
+  close: () => void;
+}
