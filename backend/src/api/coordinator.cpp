@@ -58,7 +58,8 @@ namespace CAM::API {
         bridge_manager_(std::make_shared<Call::BridgeManager>(std::move(stt_handler),
                                                               make_transcript_callback(),
                                                               std::move(mixing_samples))),
-        router_(ws_manager_, pc_manager_, bridge_manager_, *this) {}
+        room_manager_(std::make_shared<Call::RoomManager>()),
+        router_(ws_manager_, pc_manager_, bridge_manager_, room_manager_, *this) {}
 
     Call::PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
         // called from any thread. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
@@ -129,7 +130,12 @@ namespace CAM::API {
             auto on_peer_join = [](const std::shared_ptr<WebRTC::PeerConnection>&) {};
             // fired from a libdatachannel thread, so hop onto the io executor before touching the managers
             auto on_peer_leave = [this, session_id](const std::shared_ptr<WebRTC::PeerConnection>&) {
-                boost::asio::post(executor_, [this, session_id]() { disconnect_session(session_id); });
+                boost::asio::post(executor_, [this, session_id]() {
+                    // on a bad connection it fires seconds late, when the user may already wait in a new room
+                    if (bridge_manager_->contains(session_id)) {
+                        disconnect_session(session_id);
+                    }
+                });
             };
 
             auto peer_connection = std::make_shared<WebRTC::PeerConnection>(on_peer_join, on_peer_leave, session_id);
@@ -172,6 +178,8 @@ namespace CAM::API {
     }
 
     void Coordinator::disconnect_session(const std::string& session_id) {
+        room_manager_->leave(session_id);
+
         if (pc_manager_->contains(session_id)) {
             pc_manager_->get_peer(session_id)->close();
         }

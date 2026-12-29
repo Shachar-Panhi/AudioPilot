@@ -9,7 +9,10 @@ using CAM::API::ApiResponsePacket;
 using CAM::API::ConnectionPacket;
 using CAM::API::EffectsUpdatePacket;
 using CAM::API::HttpCallRequest;
+using CAM::API::HttpCreateRoomRequest;
+using CAM::API::HttpCreateRoomResponse;
 using CAM::API::HttpEndCallRequest;
+using CAM::API::HttpJoinRoomRequest;
 using CAM::API::IceOfferPacket;
 using CAM::API::PttPacket;
 using CAM::API::SdpOfferPacket;
@@ -39,6 +42,12 @@ TEST_CASE("Server packets serialize with the field names the frontend expects", 
         const auto json = serialize_json(packet);
         REQUIRE(json);
         CHECK(*json == R"({"type":"api_response","action":"disconnect","status":"partner_disconnected"})");
+    }
+
+    SECTION("the /api/create_room response") {
+        const auto json = serialize_json(HttpCreateRoomResponse{.status = "success", .room_id = "r"});
+        REQUIRE(json);
+        CHECK(*json == R"({"status":"success","room_id":"r"})");
     }
 
     SECTION("effects_update writes every field, with null for what's off") {
@@ -74,6 +83,19 @@ TEST_CASE("HTTP request bodies from the frontend parse", "[JsonUtils]") {
         REQUIRE(request);
         CHECK(request->session_id == "a");
         CHECK(request->target_session_id == "b");
+    }
+
+    SECTION("/api/create_room") {
+        const auto request = parse_json<HttpCreateRoomRequest>(R"({"session_id":"a"})");
+        REQUIRE(request);
+        CHECK(request->session_id == "a");
+    }
+
+    SECTION("/api/join_room") {
+        const auto request = parse_json<HttpJoinRoomRequest>(R"({"session_id":"a","room_id":"r"})");
+        REQUIRE(request);
+        CHECK(request->session_id == "a");
+        CHECK(request->room_id == "r");
     }
 
     SECTION("/api/end_call") {

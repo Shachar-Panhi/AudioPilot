@@ -4,6 +4,7 @@
 #include "WebsocketManager.hpp"
 #include "webrtc/PeerConnectionManager.hpp"
 #include "call/BridgeManager.hpp"
+#include "call/RoomManager.hpp"
 #include "HttpRouter.hpp"
 
 #include <functional>
@@ -31,6 +32,7 @@ namespace CAM::API {
         WsCallback process_ws_callback(); 
         ApiCallback process_http_callback();  
         
+        // ends the call if the user is in one, and closes their room
         void disconnect_session(const std::string& session_id);
 
         // sends the user their effects, e.g. at the start of a call. must run on the io executor
@@ -49,6 +51,7 @@ namespace CAM::API {
         std::shared_ptr<WebsocketManager> ws_manager_;    
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager_;    
         std::shared_ptr<Call::BridgeManager> bridge_manager_;
+        std::shared_ptr<Call::RoomManager> room_manager_;
         HttpRouter router_;
     };
 }

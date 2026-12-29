@@ -262,6 +262,7 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/CommandRouterTests.cpp"
         "tests/BridgeTests.cpp"
         "tests/RoomManagerTests.cpp"
+        "tests/HttpRouterTests.cpp"
         "tests/PTTHandlerTests.cpp"
         "tests/PeerConnectionTests.cpp"
         "tests/OpusTranscoderTests.cpp"
