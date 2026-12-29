@@ -167,7 +167,7 @@ namespace CAM::API {
 
         const std::string& session_id = body->session_id;
         if (coordinator_ != nullptr) {
-            coordinator_->disconnect_session(session_id);
+            coordinator_->disconnect_session(session_id, Storage::EndReason::kHangup);
         }
 
         ApiResponsePacket response{

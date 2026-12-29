@@ -4,6 +4,7 @@
 #include "utils/Utils.hpp"
 
 #include <chrono>
+#include <string_view>
 #include <utility>
 
 #include <spdlog/spdlog.h>
@@ -18,6 +19,17 @@ namespace CAM::Storage {
                 return;
             }
             client.send({.path_ = std::move(path), .body_ = std::move(*json)});
+        }
+
+        constexpr auto kPartnerLeft = "partner_left";
+
+        std::string_view to_string(EndReason reason) {
+            switch (reason) {
+                case EndReason::kHangup: return "hangup";
+                case EndReason::kDisconnect: return "disconnect";
+                case EndReason::kError: return "error";
+            }
+            std::unreachable();
         }
     }
 
@@ -39,11 +51,21 @@ namespace CAM::Storage {
         send_packet(*client_, "/api/save_call_start", packet);
     }
 
-    void CallLog::end_call(const std::string& session_id) {
-        const auto participant = participants_.extract(session_id);
-        if (!participant.empty()) {
-            participants_.erase(participant.mapped().partner_session_id_);
+    void CallLog::end_call(const std::string& session_id, EndReason reason) {
+        const auto leaver = participants_.extract(session_id);
+        if (leaver.empty()) {
+            return;
         }
+        // always there: both are added and removed together
+        const auto partner = participants_.extract(leaver.mapped().partner_session_id_);
+
+        const CallEndPacket packet{
+            .call_id = leaver.mapped().call_id_,
+            .ended_at = CAM::Utils::to_utc_string(std::chrono::system_clock::now()),
+            .participants = {{{.participant_id = leaver.mapped().participant_id_,
+                               .end_reason = std::string(to_string(reason))},
+                              {.participant_id = partner.mapped().participant_id_, .end_reason = kPartnerLeft}}}};
+        send_packet(*client_, "/api/save_call_end", packet);
     }
 
     std::optional<std::string> CallLog::participant_id(const std::string& session_id) const {

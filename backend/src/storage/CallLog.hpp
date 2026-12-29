@@ -2,12 +2,20 @@
 
 #include "StorageClient.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
 
 namespace CAM::Storage {
+
+    // why the user who ended a call left it. their partner always gets "partner_left"
+    enum class EndReason : std::uint8_t {
+        kHangup,     // pressed End
+        kDisconnect, // their WebSocket or peer connection closed, e.g. they closed the tab
+        kError,      // their peer connection failed
+    };
 
     // Saves what happens in calls through the storage service. It gives each call and its two participants new IDs,
     // and knows them by session ID for as long as the call lasts. Session IDs stay in here: whoever has one can act
@@ -19,8 +27,8 @@ namespace CAM::Storage {
 
         void start_call(const std::string& session1_id, const std::string& session2_id);
 
-        // for both users. does nothing if they aren't in a call
-        void end_call(const std::string& session_id);
+        // for both users. session_id is the one who ended it. does nothing if they aren't in a call
+        void end_call(const std::string& session_id, EndReason reason);
 
         // nullopt if they aren't in a call
         [[nodiscard]] std::optional<std::string> participant_id(const std::string& session_id) const;

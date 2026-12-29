@@ -9,6 +9,7 @@
 #include <future>
 #include <memory>
 #include <string>
+#include <vector>
 
 using CAM::API::SdpOfferPacket;
 using CAM::WebRTC::PeerConnection;
@@ -63,4 +64,22 @@ TEST_CASE("A control message without an open channel is dropped", "[PeerConnecti
 
     peer->close();
     CHECK_NOTHROW(peer->send_control_message("after the call"));
+}
+
+TEST_CASE("Leaving tells whether the connection closed or failed", "[PeerConnection]") {
+    using State = rtc::PeerConnection::State;
+
+    std::vector<State> left;
+    PeerConnection peer(nullptr, [&left](State state) { left.push_back(state); }, "test");
+
+    SECTION("when it's over") {
+        const auto state = GENERATE(State::Closed, State::Failed);
+        peer.handle_state(state);
+        CHECK(left == std::vector{state});
+    }
+
+    SECTION("not before") {
+        peer.handle_state(GENERATE(State::New, State::Connecting, State::Connected, State::Disconnected));
+        CHECK(left.empty());
+    }
 }

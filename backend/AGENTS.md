@@ -147,6 +147,7 @@ The exceptions are `src/api/types.hpp` and `src/storage/types.hpp`: their field 
 - `CallLog` (`src/storage/CallLog.hpp`) decides what is saved about a call, and sends it with `StorageClient`. It only deals with IDs, so its tests need no WebRTC.
   - Each call and participant gets a new ID, kept by session ID until `end_call()`. **Never send a session ID to the storage service.**
   - `HttpRouter::start_call()` starts a call in it, and `Coordinator::disconnect_session()` ends it, next to where the bridge is created and removed.
+  - `disconnect_session()` gets an `EndReason` for the user who left: they pressed End (`handle_end_call`), their WebSocket or peer connection closed, or their peer connection failed. The other user is always saved as `partner_left`. Closing the peer connections reports a disconnect again, but by then the call is gone, so its end is saved once.
 - `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers, `StorageClient` and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`. If a user can run into a new error status, give it a text in `STATUS_TEXTS` in `frontend/src/features/call/api/callApi.ts`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.

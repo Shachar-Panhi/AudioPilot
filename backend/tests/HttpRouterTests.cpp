@@ -61,8 +61,8 @@ namespace {
             return post("/api/end_call", R"({"session_id":")" + session_id + R"("})");
         }
 
-        // the paths of everything sent to the storage service so far
-        const std::vector<std::string>& saved() {
+        // everything sent to the storage service so far
+        const std::vector<StorageClient::Request>& saved() {
             io_context_.restart();
             io_context_.poll();
             return saved_;
@@ -70,12 +70,12 @@ namespace {
 
     private:
         boost::asio::awaitable<std::expected<void, std::string>> save(StorageClient::Request request) {
-            saved_.push_back(std::move(request.path_));
+            saved_.push_back(std::move(request));
             co_return std::expected<void, std::string>{};
         }
 
         boost::asio::io_context io_context_;
-        std::vector<std::string> saved_;
+        std::vector<StorageClient::Request> saved_;
         std::shared_ptr<WebsocketManager> ws_manager_ = std::make_shared<WebsocketManager>();
         std::shared_ptr<PeerConnectionManager> pc_manager_ = std::make_shared<PeerConnectionManager>();
         Coordinator coordinator_{io_context_.get_executor(), ws_manager_, pc_manager_, nullptr, nullptr,
@@ -199,7 +199,21 @@ TEST_CASE("A call is saved once the second user joins", "[HttpRouter]") {
 
     SECTION("saved when the call starts") {
         REQUIRE(has_status(server.join_room(room_id, "guest"), HTTP::status::ok, "success"));
-        CHECK(server.saved() == std::vector<std::string>{"/api/save_call_start"});
+        REQUIRE(server.saved().size() == 1);
+        CHECK(server.saved().front().path_ == "/api/save_call_start");
+    }
+
+    SECTION("saved as a hangup when a user ends it") {
+        REQUIRE(has_status(server.join_room(room_id, "guest"), HTTP::status::ok, "success"));
+        server.end_call("guest");
+        REQUIRE(server.saved().size() == 2);
+        CHECK(server.saved().back().path_ == "/api/save_call_end");
+        CHECK(server.saved().back().body_.contains(R"("end_reason":"hangup")"));
+    }
+
+    SECTION("nothing to save when the creator stops waiting") {
+        server.end_call("creator");
+        CHECK(server.saved().empty());
     }
 
     SECTION("not saved when it can't start") {

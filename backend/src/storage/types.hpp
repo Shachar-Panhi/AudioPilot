@@ -13,6 +13,17 @@ namespace CAM::Storage {
         std::string started_at;
         std::array<std::string, 2> participant_ids;
     };
+
+    struct ParticipantEndPacket {
+        std::string participant_id;
+        std::string end_reason;
+    };
+
+    struct CallEndPacket {
+        std::string call_id;
+        std::string ended_at;
+        std::array<ParticipantEndPacket, 2> participants;
+    };
 }
 
 //NOLINTEND

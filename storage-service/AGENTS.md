@@ -51,9 +51,10 @@ Before finishing, `npm run typecheck`, `npm run lint` and `npm test` must all pa
 |---|---|
 | `GET /api/health` | Checks that the database answers. |
 | `POST /api/save_call_start` | Saves a call and its two participants. |
+| `POST /api/save_call_end` | Saves when a call ended, and why for each participant. |
 
 - The schemas in `src/packets.ts` must match `backend/src/storage/types.hpp` field for field. They're strict, so an unknown field is refused.
-- An endpoint only checks the body with its schema and saves it. It lets errors through to `handleError`, which logs them and picks the status: `invalid_body`, `rejected` (the database refused the row) or `failed`.
+- An endpoint only checks the body with its schema and saves it. It lets errors through to `handleError`, which logs them and picks the status: `invalid_body`, `not_found` (it's about something that was never saved, e.g. because the service was off when the call started), `rejected` (the database refused the row) or `failed`.
 - Save rows that belong together in one transaction.
 
 ## Tables

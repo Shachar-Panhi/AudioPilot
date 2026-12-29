@@ -35,8 +35,8 @@ namespace CAM::API {
         WsCallback process_ws_callback(); 
         ApiCallback process_http_callback();  
         
-        // ends the call if the user is in one, and closes their room
-        void disconnect_session(const std::string& session_id);
+        // ends the call if the user is in one, and closes their room. reason is why they left the call
+        void disconnect_session(const std::string& session_id, Storage::EndReason reason);
 
         // expires the room after RoomManager::kRoomLifetime, unless someone joined by then
         void schedule_room_expiry(const std::string& room_id);

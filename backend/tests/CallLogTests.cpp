@@ -3,19 +3,23 @@
 #include "utils/JsonUtils.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <expected>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <boost/asio.hpp>
 
+using CAM::Storage::CallEndPacket;
 using CAM::Storage::CallLog;
 using CAM::Storage::CallStartPacket;
+using CAM::Storage::EndReason;
 using CAM::Storage::StorageClient;
 
 namespace {
@@ -31,15 +35,19 @@ namespace {
             return requests_;
         }
 
-        CallStartPacket last_call_start() {
+        CallStartPacket last_call_start() { return last<CallStartPacket>("/api/save_call_start"); }
+        CallEndPacket last_call_end() { return last<CallEndPacket>("/api/save_call_end"); }
+
+    private:
+        template <typename Packet>
+        Packet last(std::string_view path) {
             REQUIRE_FALSE(requests().empty());
-            CHECK(requests_.back().path_ == "/api/save_call_start");
-            const auto packet = CAM::Utils::parse_json<CallStartPacket>(requests_.back().body_);
+            CHECK(requests_.back().path_ == path);
+            const auto packet = CAM::Utils::parse_json<Packet>(requests_.back().body_);
             REQUIRE(packet);
             return *packet;
         }
 
-    private:
         boost::asio::awaitable<std::expected<void, std::string>> keep(StorageClient::Request request) {
             requests_.push_back(std::move(request));
             co_return std::expected<void, std::string>{};
@@ -68,17 +76,20 @@ TEST_CASE("starting a call saves it with an ID for each participant", "[CallLog]
 TEST_CASE("session IDs are never sent", "[CallLog]") {
     Fixture fixture;
     fixture.log().start_call("creator-session", "guest-session");
+    fixture.log().end_call("creator-session", EndReason::kHangup);
 
-    REQUIRE(fixture.requests().size() == 1);
-    CHECK_FALSE(fixture.requests().front().body_.contains("creator-session"));
-    CHECK_FALSE(fixture.requests().front().body_.contains("guest-session"));
+    REQUIRE(fixture.requests().size() == 2);
+    for (const auto& request : fixture.requests()) {
+        CHECK_FALSE(request.body_.contains("creator-session"));
+        CHECK_FALSE(request.body_.contains("guest-session"));
+    }
 }
 
 TEST_CASE("the same users get new IDs in their next call", "[CallLog]") {
     Fixture fixture;
     fixture.log().start_call("creator", "guest");
     const auto first = fixture.last_call_start();
-    fixture.log().end_call("creator");
+    fixture.log().end_call("creator", EndReason::kHangup);
     fixture.log().start_call("creator", "guest");
     const auto second = fixture.last_call_start();
 
@@ -87,13 +98,55 @@ TEST_CASE("the same users get new IDs in their next call", "[CallLog]") {
     CHECK(first.participant_ids[1] != second.participant_ids[1]);
 }
 
+TEST_CASE("ending a call saves the reason of the user who left, and partner_left for the other", "[CallLog]") {
+    const auto [reason, text] = GENERATE(table<EndReason, std::string>({{EndReason::kHangup, "hangup"},
+                                                                        {EndReason::kDisconnect, "disconnect"},
+                                                                        {EndReason::kError, "error"}}));
+    const auto [leaver, partner] = GENERATE(table<std::string, std::string>({{"creator", "guest"},
+                                                                             {"guest", "creator"}}));
+    CAPTURE(text, leaver);
+    Fixture fixture;
+    fixture.log().start_call("creator", "guest");
+    const auto started = fixture.last_call_start();
+    const auto leaver_id = fixture.log().participant_id(leaver);
+    const auto partner_id = fixture.log().participant_id(partner);
+
+    fixture.log().end_call(leaver, reason);
+
+    const auto ended = fixture.last_call_end();
+    CHECK(ended.call_id == started.call_id);
+    CHECK(ended.ended_at >= started.started_at); // the format sorts by time
+    CHECK(ended.participants[0].participant_id == leaver_id);
+    CHECK(ended.participants[0].end_reason == text);
+    CHECK(ended.participants[1].participant_id == partner_id);
+    CHECK(ended.participants[1].end_reason == "partner_left");
+}
+
+TEST_CASE("the end of a call is saved once", "[CallLog]") {
+    Fixture fixture;
+    fixture.log().start_call("creator", "guest");
+    fixture.log().end_call("creator", EndReason::kHangup);
+
+    // closing the peer connections reports a disconnect for both users again
+    fixture.log().end_call("creator", EndReason::kDisconnect);
+    fixture.log().end_call("guest", EndReason::kDisconnect);
+
+    CHECK(fixture.requests().size() == 2); // the start and the end
+    CHECK(fixture.last_call_end().participants[0].end_reason == "hangup");
+}
+
+TEST_CASE("a user who isn't in a call can't end one", "[CallLog]") {
+    Fixture fixture;
+    fixture.log().end_call("stranger", EndReason::kDisconnect);
+    CHECK(fixture.requests().empty());
+}
+
 TEST_CASE("ending a call forgets both participants, and nobody else", "[CallLog]") {
     Fixture fixture;
     fixture.log().start_call("creator", "guest");
     fixture.log().start_call("other creator", "other guest");
 
-    fixture.log().end_call("guest");
-    fixture.log().end_call("guest"); // the second time does nothing
+    fixture.log().end_call("guest", EndReason::kHangup);
 
     CHECK(fixture.log().participant_id("creator") == std::nullopt);
     CHECK(fixture.log().participant_id("guest") == std::nullopt);

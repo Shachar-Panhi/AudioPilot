@@ -12,7 +12,7 @@ Voice-controlled audio calls. Two browsers join a WebRTC call through a C++ back
 2. Calls start in two-person rooms. One user creates a room and sends its invite link, and the call starts when a second user joins. This goes over HTTP on the same address: `POST /api/create_room`, `/api/join_room`, `/api/end_call`. PTT press and release go over a WebRTC DataChannel, the control channel, which each user has with the backend during a call.
 3. The backend bridges two peers. It decodes each one's Opus audio, encodes it again and sends it to the other, so effects can change it in between. While a user holds PTT, their partner gets silence.
 4. While PTT is active, audio goes to `PTTHandler` → `STTHandler` (a queue per user, then noise suppression + Whisper) → `CommandParser`. The result goes back over the control channel as an `stt_result` packet, and a recognised command changes how the speaker hears their partner. The speaker then gets an `effects_update` with all their effects.
-5. When a call starts, the backend sends it to the storage service over HTTP (`CallLog` → `StorageClient`). Calls work the same without the storage service, but aren't saved.
+5. When a call starts and ends, the backend sends it to the storage service over HTTP (`CallLog` → `StorageClient`). Calls work the same without the storage service, but aren't saved.
 
 ## Cross-cutting rules
 
