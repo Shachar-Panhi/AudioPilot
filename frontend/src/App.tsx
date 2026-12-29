@@ -10,7 +10,7 @@ import { Toasts } from './components/Toasts';
 import { VoiceCommands } from './components/VoiceCommands';
 
 export default function App() {
-  const { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute, openMicMeter } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const { messages, isConnected, isConnecting, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute, openMicMeter } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
   const [targetId, setTargetId] = useState('');
 
   return (
@@ -33,14 +33,14 @@ export default function App() {
             <>
               <img src="/favicon.svg" alt="" className="size-20" />
               <div className="text-center">
-                <h2 className="text-2xl font-semibold">Change how a call sounds with your voice</h2>
-                <p className="mt-2 text-zinc-300">Connect to get your ID, then share it with the person you want to talk to.</p>
+                <h2 className="text-2xl font-semibold">AudioPilot</h2>
+                <p className="mt-2 text-zinc-300">{isConnecting ? 'Connecting to the server…' : "You're not connected to the server."}</p>
               </div>
               <button
                 onClick={connectToServer}
-                className="px-10 py-3.5 bg-teal-400 text-teal-950 text-lg font-semibold rounded-full hover:bg-teal-300 transition-colors"
+                className={`px-10 py-3.5 bg-teal-400 text-teal-950 text-lg font-semibold rounded-full hover:bg-teal-300 transition-colors ${isConnecting ? 'invisible' : ''}`}
               >
-                Connect
+                Try again
               </button>
             </>
           )}

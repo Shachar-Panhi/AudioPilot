@@ -32,7 +32,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     if (type === 'received' || type === 'error') showToast(text, toastKind ?? type);
   }, []);
 
-  const { isConnected, openSignaling, closeSignaling, sendSignal } = useSignaling(wsUrl, appendLog);
+  const { isConnected, isConnecting, openSignaling, closeSignaling, sendSignal } = useSignaling(wsUrl, appendLog);
   const { isMuted, isMutedRef, toggleMute, setRecordingPtt, acquireMic, releaseMic, openMicMeter } = useMicrophone();
   const { attachControlChannel, detachControlChannel, sendControlPacket } = useControlChannel(appendLog, setEffects);
 
@@ -169,6 +169,10 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     });
   }, [openSignaling, appendLog, cleanupCall, handleMatch, handleOffer]);
 
+  useEffect(() => {
+    connectToServer();
+  }, [connectToServer]);
+
   // no cleanup if it fails: a refused call never started, and someone else's call may have connected meanwhile
   const connectToPeer = useCallback(async (targetId: string) => {
     if (!isInCall && sessionIdRef.current) {
@@ -201,5 +205,5 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     appendLog('Microphone access released and call ended.', 'system');
   }, [apiUrl, appendLog, cleanupCall]);
 
-  return { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute, openMicMeter };
+  return { messages, isConnected, isConnecting, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute, openMicMeter };
 };
