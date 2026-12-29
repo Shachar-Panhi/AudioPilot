@@ -32,6 +32,9 @@ namespace {
             pc_manager_->add(std::make_shared<PeerConnection>(nullptr, nullptr, session_id), session_id);
         }
 
+        // what the timer does after RoomManager::kRoomLifetime
+        void expire_room(const std::string& room_id) { coordinator_.expire_room(room_id); }
+
         void lose_peer(const std::string& session_id) { pc_manager_->remove(session_id); }
 
         Response post(std::string_view target, const std::string& body) {
@@ -140,6 +143,17 @@ TEST_CASE("Ending the call closes the room", "[HttpRouter]") {
     }
 
     CHECK(has_status(server.join_room(room_id, "third"), HTTP::status::not_found, RoomManager::kNotFound));
+    CHECK(server.create_room("creator").result() == HTTP::status::ok);
+}
+
+TEST_CASE("The link of an expired room gets its own error", "[HttpRouter]") {
+    Server server;
+    server.connect("creator");
+    server.connect("guest");
+    const auto room_id = room_id_of(server.create_room("creator"));
+
+    server.expire_room(room_id);
+    CHECK(has_status(server.join_room(room_id, "guest"), HTTP::status::gone, RoomManager::kExpired));
     CHECK(server.create_room("creator").result() == HTTP::status::ok);
 }
 

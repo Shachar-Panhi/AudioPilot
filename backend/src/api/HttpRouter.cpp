@@ -89,7 +89,12 @@ namespace CAM::API {
     HTTP::response<HTTP::string_body> HttpRouter::make_room_error(
         const HTTP::request<HTTP::string_body>& req, const std::string& error)
     {
-        const auto status = error == Call::RoomManager::kNotFound ? HTTP::status::not_found : HTTP::status::conflict;
+        auto status = HTTP::status::conflict;
+        if (error == Call::RoomManager::kNotFound) {
+            status = HTTP::status::not_found;
+        } else if (error == Call::RoomManager::kExpired) {
+            status = HTTP::status::gone;
+        }
         return make_json_response(status, R"({"status":")" + error + R"("})", req.version(), req.keep_alive());
     }
 
@@ -106,19 +111,20 @@ namespace CAM::API {
                 R"({"status":"not_connected"})", req.version(), req.keep_alive());
         }
 
-        auto room_id = room_manager_->create(body->session_id);
+        const auto room_id = room_manager_->create(body->session_id);
         if (!room_id) {
             return make_room_error(req, room_id.error());
         }
 
         const auto json_str = CAM::Utils::serialize_json(
-            HttpCreateRoomResponse{.status = "success", .room_id = std::move(*room_id)});
+            HttpCreateRoomResponse{.status = "success", .room_id = *room_id});
         if (!json_str) {
             room_manager_->leave(body->session_id);
             return make_json_response(HTTP::status::internal_server_error,
                 R"({"status":"failed"})", req.version(), req.keep_alive());
         }
 
+        coordinator_->schedule_room_expiry(*room_id);
         spdlog::info("[{}] Created a room", body->session_id);
         return make_json_response(HTTP::status::ok, *json_str, req.version(), req.keep_alive());
     }

@@ -110,6 +110,73 @@ TEST_CASE("Either user leaving closes the room for both", "[RoomManager]") {
     CHECK(rooms.create("guest"));
 }
 
+TEST_CASE("A room nobody joined expires", "[RoomManager]") {
+    RoomManager rooms;
+    const auto room_id = rooms.create("creator");
+    REQUIRE(room_id);
+
+    CHECK(rooms.expire(*room_id) == "creator");
+    CHECK(failed_with(rooms.join(*room_id, "guest"), RoomManager::kExpired));
+    // being refused doesn't count as being in a room
+    CHECK(rooms.create("guest"));
+}
+
+TEST_CASE("After their room expired, creators can use another", "[RoomManager]") {
+    RoomManager rooms;
+    const auto room_id = rooms.create("creator");
+    const auto other_room_id = rooms.create("other");
+    REQUIRE(room_id);
+    REQUIRE(other_room_id);
+    REQUIRE(rooms.expire(*room_id));
+
+    SECTION("one they create") {
+        const auto new_room_id = rooms.create("creator");
+        REQUIRE(new_room_id);
+        CHECK(rooms.join(*new_room_id, "guest"));
+    }
+
+    SECTION("one they join") {
+        CHECK(rooms.join(*other_room_id, "creator") == "other");
+        CHECK(failed_with(rooms.create("creator"), RoomManager::kAlreadyInRoom));
+    }
+
+    // the old link stays dead either way
+    CHECK(failed_with(rooms.join(*room_id, "third"), RoomManager::kNotFound));
+}
+
+TEST_CASE("A room someone joined doesn't expire", "[RoomManager]") {
+    RoomManager rooms;
+    const auto room_id = rooms.create("creator");
+    REQUIRE(room_id);
+    REQUIRE(rooms.join(*room_id, "guest"));
+
+    CHECK_FALSE(rooms.expire(*room_id));
+    CHECK(failed_with(rooms.join(*room_id, "third"), RoomManager::kFull));
+    CHECK(failed_with(rooms.create("creator"), RoomManager::kAlreadyInRoom));
+}
+
+TEST_CASE("A closed room doesn't expire, or affect its creator's next one", "[RoomManager]") {
+    RoomManager rooms;
+    const auto closed_room_id = rooms.create("creator");
+    REQUIRE(closed_room_id);
+    rooms.leave("creator");
+    const auto room_id = rooms.create("creator");
+    REQUIRE(room_id);
+
+    CHECK_FALSE(rooms.expire(*closed_room_id));
+    CHECK(rooms.join(*room_id, "guest"));
+}
+
+TEST_CASE("Leaving after a room expired forgets it", "[RoomManager]") {
+    RoomManager rooms;
+    const auto room_id = rooms.create("creator");
+    REQUIRE(room_id);
+    REQUIRE(rooms.expire(*room_id));
+
+    rooms.leave("creator");
+    CHECK(failed_with(rooms.join(*room_id, "guest"), RoomManager::kNotFound));
+}
+
 TEST_CASE("Leaving doesn't touch other rooms", "[RoomManager]") {
     RoomManager rooms;
     const auto room_id = rooms.create("creator");

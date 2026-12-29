@@ -1,3 +1,4 @@
+import { INVITE_LIFETIME } from './features/call/constants';
 import { useCallSession } from './features/call/useCallSession';
 import { CallControls } from './components/CallControls';
 import { CallTimer } from './components/CallTimer';
@@ -45,7 +46,7 @@ export default function App() {
           )}
 
           {isReady && inviteLink && (
-            <StartView title="Waiting for your partner…" text="Send them this link. It works for one person." isWaiting>
+            <StartView title="Waiting for your partner…" text={`Send them this link. It works for one person, for ${INVITE_LIFETIME}.`} isWaiting>
               <InviteLink link={inviteLink} />
               <button onClick={leaveRoom} className="h-11 px-5 rounded-full text-zinc-300 font-semibold hover:bg-zinc-700 hover:text-zinc-100 transition-colors">
                 Cancel

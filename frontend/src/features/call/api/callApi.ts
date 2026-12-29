@@ -18,6 +18,7 @@ export const requestEndCall = async (apiUrl: string, sessionId: string): Promise
 // the statuses a user can run into, from backend/src/call/RoomManager.hpp
 const STATUS_TEXTS: Record<string, string> = {
   room_not_found: "This link doesn't work anymore. Ask for a new one.",
+  room_expired: 'This link has expired. Ask for a new one.',
   room_full: 'This room already has two people in it.',
   already_in_room: "You're already in a room. Refresh the page to start over.",
 };
@@ -33,4 +34,4 @@ export const describeHttpError = (err: unknown, failure: string): string => {
 };
 
 // false if trying again could still work, like after a network error
-export const isDeadLink = (err: unknown): boolean => ['room_not_found', 'room_full'].includes(statusOf(err) ?? '');
+export const isDeadLink = (err: unknown): boolean => ['room_not_found', 'room_expired', 'room_full'].includes(statusOf(err) ?? '');

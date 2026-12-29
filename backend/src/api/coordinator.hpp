@@ -35,6 +35,11 @@ namespace CAM::API {
         // ends the call if the user is in one, and closes their room
         void disconnect_session(const std::string& session_id);
 
+        // expires the room after RoomManager::kRoomLifetime, unless someone joined by then
+        void schedule_room_expiry(const std::string& room_id);
+        // tells the creator if the room expired. must run on the io executor
+        void expire_room(const std::string& room_id);
+
         // sends the user their effects, e.g. at the start of a call. must run on the io executor
         void send_effects_update(const std::string& session_id);
 

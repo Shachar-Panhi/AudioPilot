@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { EffectState, LogMessage, MessageType } from '../../types';
 import { describeHttpError, isDeadLink, requestCreateRoom, requestEndCall, requestJoinRoom } from './api/callApi';
+import { INVITE_LIFETIME } from './constants';
 import { useControlChannel } from './hooks/useControlChannel';
 import { useMicrophone } from './hooks/useMicrophone';
 import { usePushToTalk } from './hooks/usePushToTalk';
@@ -163,6 +164,8 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
         clearToasts();
         if (status === 'partner_disconnected') {
           appendLog('Your partner left the call.', 'received', 'left');
+        } else if (status === 'room_expired') {
+          appendLog(`Nobody joined within ${INVITE_LIFETIME}, so your link expired.`, 'error');
         } else {
           appendLog(`Call disconnected by server. Status: ${status}.`, 'system');
         }

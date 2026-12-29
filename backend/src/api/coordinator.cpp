@@ -177,6 +177,27 @@ namespace CAM::API {
         };
     }
 
+    void Coordinator::schedule_room_expiry(const std::string& room_id) {
+        // the handler keeps the timer alive. closing the room doesn't cancel it, but expire_room() does nothing then
+        auto timer = std::make_shared<boost::asio::steady_timer>(executor_, Call::RoomManager::kRoomLifetime);
+        timer->async_wait([this, timer, room_id](const boost::system::error_code& errc) {
+            if (!errc) {
+                expire_room(room_id);
+            }
+        });
+    }
+
+    void Coordinator::expire_room(const std::string& room_id) {
+        const auto creator_id = room_manager_->expire(room_id);
+        if (!creator_id) {
+            return;
+        }
+
+        spdlog::info("[{}] Their room expired", *creator_id);
+        send_to_session(*ws_manager_, *creator_id,
+                        ApiResponsePacket{.action = "disconnect", .status = std::string(Call::RoomManager::kExpired)});
+    }
+
     void Coordinator::disconnect_session(const std::string& session_id) {
         room_manager_->leave(session_id);
 
