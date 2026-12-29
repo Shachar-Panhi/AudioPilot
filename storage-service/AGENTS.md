@@ -53,6 +53,7 @@ Before finishing, `npm run typecheck`, `npm run lint` and `npm test` must all pa
 | `POST /api/save_call_start` | Saves a call and its two participants. |
 | `POST /api/save_call_end` | Saves when a call ended, and why for each participant. |
 | `POST /api/save_voice_command` | Saves a voice command of a participant. |
+| `POST /api/save_effect_event` | Saves one change of one effect. The command that caused it must be saved first. |
 
 - The schemas in `src/packets.ts` must match `backend/src/storage/types.hpp` field for field. They're strict, so an unknown field is refused.
 - An endpoint only checks the body with its schema and saves it. It lets errors through to `handleError`, which logs them and picks the status: `invalid_body`, `not_found` (it's about something that was never saved, e.g. because the service was off when the call started), `rejected` (the database refused the row) or `failed`.

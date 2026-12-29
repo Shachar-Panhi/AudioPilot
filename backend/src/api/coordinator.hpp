@@ -49,9 +49,10 @@ namespace CAM::API {
     private:
         Call::PTTHandler::TranscriptCallback make_transcript_callback();
 
-        // must run on the io executor
+        // command_id is the command's ID in the call log. must run on the io executor
         void apply_command(const std::string& session_id, const std::string& command_text,
-                           const std::optional<Commands::EffectCommand>& command);
+                           const std::optional<Commands::EffectCommand>& command,
+                           const std::optional<std::string>& command_id);
         void send_effects_update(const std::string& session_id, const Call::EffectState& effects,
                                  std::optional<std::string> error);
 

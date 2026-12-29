@@ -1,4 +1,5 @@
 #include "coordinator.hpp"
+#include "EffectEvents.hpp"
 #include "commands/CommandParser.hpp"
 #include "commands/CommandRouter.hpp"
 #include "../utils/Utils.hpp"
@@ -89,22 +90,24 @@ namespace CAM::API {
 
             boost::asio::post(executor_, [this, session_id, packet = std::move(packet), command, saved]() {
                 send_to_peer(*pc_manager_, session_id, packet);
-                call_log_->save_command(session_id, saved);
+                const auto command_id = call_log_->save_command(session_id, saved);
                 if (!packet.command.empty()) {
-                    apply_command(session_id, packet.command, command);
+                    apply_command(session_id, packet.command, command, command_id);
                 }
             });
         };
     }
 
     void Coordinator::apply_command(const std::string& session_id, const std::string& command_text,
-                                    const std::optional<Commands::EffectCommand>& command) {
+                                    const std::optional<Commands::EffectCommand>& command,
+                                    const std::optional<std::string>& command_id) {
         if (!command) {
             // CommandParser returned a form CommandRouter doesn't know, so the two are out of sync
             spdlog::error("[{}] No route for command \"{}\"", session_id, command_text);
             return;
         }
 
+        const auto before = bridge_manager_->effects(session_id);
         auto result = bridge_manager_->apply_command(session_id, *command);
         if (!result) {
             // a backend problem the user can't act on, so it stays in the logs
@@ -116,6 +119,9 @@ namespace CAM::API {
             spdlog::info("[{}] Didn't apply \"{}\": {}", session_id, command_text, *result->refusal_);
         } else {
             spdlog::info("[{}] Applied \"{}\" to their incoming audio", session_id, command_text);
+        }
+        if (before) {
+            call_log_->save_effects(session_id, command_id, effect_events(*command, *before, *result));
         }
         send_effects_update(session_id, result->effects_, std::move(result->refusal_));
     }

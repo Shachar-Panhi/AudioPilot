@@ -194,7 +194,7 @@ find_package(OpenSSL REQUIRED)
 # everything except main.cpp, so the server and the unit tests link the same code
 add_library(audiopilot_core STATIC
     "src/api/Listener.cpp" "src/api/WebsocketSession.cpp" "src/api/HttpSession.cpp" "src/api/WebsocketManager.cpp"
-    "src/api/coordinator.cpp" "src/api/HttpRouter.cpp"
+    "src/api/coordinator.cpp" "src/api/HttpRouter.cpp" "src/api/EffectEvents.cpp"
     "src/call/Bridge.cpp" "src/call/BridgeManager.cpp" "src/call/CallPipeline.cpp" "src/call/PTTHandler.cpp"
     "src/call/RoomManager.cpp"
     "src/webrtc/PeerConnection.cpp" "src/webrtc/PeerConnectionManager.cpp"
@@ -282,6 +282,7 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/PitchShiftTests.cpp"
         "tests/StorageClientTests.cpp"
         "tests/CallLogTests.cpp"
+        "tests/EffectEventsTests.cpp"
     )
     target_link_libraries(backend_tests PRIVATE audiopilot_core Catch2::Catch2WithMain)
     target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"

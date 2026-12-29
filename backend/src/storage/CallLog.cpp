@@ -41,6 +41,24 @@ namespace CAM::Storage {
             std::unreachable();
         }
 
+        std::string_view to_string(EffectType type) {
+            switch (type) {
+                case EffectType::kAgc: return "agc";
+                case EffectType::kPitchShift: return "pitch_shift";
+                case EffectType::kMixing: return "mixing";
+            }
+            std::unreachable();
+        }
+
+        std::string_view to_string(EffectAction action) {
+            switch (action) {
+                case EffectAction::kEnable: return "enable";
+                case EffectAction::kDisable: return "disable";
+                case EffectAction::kUpdate: return "update";
+            }
+            std::unreachable();
+        }
+
         int to_ms(std::chrono::milliseconds time) { return static_cast<int>(time.count()); }
     }
 
@@ -79,20 +97,41 @@ namespace CAM::Storage {
         send_packet(*client_, "/api/save_call_end", packet);
     }
 
-    void CallLog::save_command(const std::string& session_id, const VoiceCommand& command) {
+    std::optional<std::string> CallLog::save_command(const std::string& session_id, const VoiceCommand& command) {
+        const auto speaker = participant_id(session_id);
+        if (!speaker) {
+            return std::nullopt;
+        }
+
+        const VoiceCommandPacket packet{.command_id = CAM::Utils::generate_session_id(),
+                                        .participant_id = *speaker,
+                                        .requested_at = CAM::Utils::to_utc_string(command.released_at_),
+                                        .audio_ms = to_ms(command.length_),
+                                        .ns_enabled = command.noise_suppression_,
+                                        .stt_latency_ms = command.latency_.transform(to_ms),
+                                        .status = std::string(to_string(command.status_))};
+        send_packet(*client_, "/api/save_voice_command", packet);
+        return packet.command_id;
+    }
+
+    void CallLog::save_effects(const std::string& session_id, const std::optional<std::string>& command_id,
+                               const std::vector<EffectEvent>& events) {
         const auto speaker = participant_id(session_id);
         if (!speaker) {
             return;
         }
 
-        send_packet(*client_, "/api/save_voice_command",
-                    VoiceCommandPacket{.command_id = CAM::Utils::generate_session_id(),
-                                       .participant_id = *speaker,
-                                       .requested_at = CAM::Utils::to_utc_string(command.released_at_),
-                                       .audio_ms = to_ms(command.length_),
-                                       .ns_enabled = command.noise_suppression_,
-                                       .stt_latency_ms = command.latency_.transform(to_ms),
-                                       .status = std::string(to_string(command.status_))});
+        const auto now = CAM::Utils::to_utc_string(std::chrono::system_clock::now());
+        for (const auto& event : events) {
+            send_packet(*client_, "/api/save_effect_event",
+                        EffectEventPacket{.event_id = CAM::Utils::generate_session_id(),
+                                          .participant_id = *speaker,
+                                          .command_id = command_id,
+                                          .effect_type = std::string(to_string(event.type_)),
+                                          .action = std::string(to_string(event.action_)),
+                                          .parameters = event.parameters_,
+                                          .occurred_at = now});
+        }
     }
 
     std::optional<std::string> CallLog::participant_id(const std::string& session_id) const {

@@ -4,10 +4,13 @@
 
 #include <chrono>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <variant>
+#include <vector>
 
 namespace CAM::Storage {
 
@@ -33,6 +36,20 @@ namespace CAM::Storage {
         CommandStatus status_ = CommandStatus::kError;
     };
 
+    enum class EffectType : std::uint8_t { kAgc, kPitchShift, kMixing };
+    enum class EffectAction : std::uint8_t { kEnable, kDisable, kUpdate };
+
+    // an effect's new value by name, like "semitones": -6
+    using EffectParameters = std::map<std::string, std::variant<int, std::string>>;
+
+    // one change of one effect
+    struct EffectEvent {
+        EffectType type_;
+        EffectAction action_;
+        EffectParameters parameters_; // empty when it was turned off
+        bool operator==(const EffectEvent&) const = default;
+    };
+
     // Saves what happens in calls through the storage service. It gives each call and its two participants new IDs,
     // and knows them by session ID for as long as the call lasts. Session IDs stay in here: whoever has one can act
     // as that user.
@@ -46,8 +63,13 @@ namespace CAM::Storage {
         // for both users. session_id is the one who ended it. does nothing if they aren't in a call
         void end_call(const std::string& session_id, EndReason reason);
 
+        // returns the command's new ID, for the effects it changes. nullopt if the user isn't in a call
+        std::optional<std::string> save_command(const std::string& session_id, const VoiceCommand& command);
+
+        // events are what one command changed. command_id is from save_command(), and nullopt if there was no command.
         // does nothing if the user isn't in a call
-        void save_command(const std::string& session_id, const VoiceCommand& command);
+        void save_effects(const std::string& session_id, const std::optional<std::string>& command_id,
+                          const std::vector<EffectEvent>& events);
 
         // nullopt if they aren't in a call
         [[nodiscard]] std::optional<std::string> participant_id(const std::string& session_id) const;

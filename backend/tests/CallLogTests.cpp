@@ -21,6 +21,10 @@ using CAM::Storage::CallEndPacket;
 using CAM::Storage::CallLog;
 using CAM::Storage::CallStartPacket;
 using CAM::Storage::CommandStatus;
+using CAM::Storage::EffectAction;
+using CAM::Storage::EffectEvent;
+using CAM::Storage::EffectEventPacket;
+using CAM::Storage::EffectType;
 using CAM::Storage::EndReason;
 using CAM::Storage::StorageClient;
 using CAM::Storage::VoiceCommandPacket;
@@ -41,6 +45,7 @@ namespace {
         CallStartPacket last_call_start() { return last<CallStartPacket>("/api/save_call_start"); }
         CallEndPacket last_call_end() { return last<CallEndPacket>("/api/save_call_end"); }
         VoiceCommandPacket last_command() { return last<VoiceCommandPacket>("/api/save_voice_command"); }
+        EffectEventPacket last_effect() { return last<EffectEventPacket>("/api/save_effect_event"); }
 
     private:
         template <typename Packet>
@@ -213,4 +218,69 @@ TEST_CASE("a voice command isn't saved without a call", "[CallLog]") {
     fixture.log().end_call("creator", EndReason::kHangup);
     fixture.log().save_command("creator", {});
     CHECK(fixture.requests().size() == 2); // only the start and the end
+}
+
+TEST_CASE("an effect change is saved after its command, for the same participant", "[CallLog]") {
+    Fixture fixture;
+    fixture.log().start_call("creator", "guest");
+    const auto command_id = fixture.log().save_command("guest", {});
+    CHECK(command_id == fixture.last_command().command_id);
+
+    fixture.log().save_effects("guest", command_id,
+                               {{.type_ = EffectType::kPitchShift,
+                                 .action_ = EffectAction::kEnable,
+                                 .parameters_ = {{"semitones", -6}}}});
+
+    const auto packet = fixture.last_effect();
+    CHECK(packet.participant_id == fixture.log().participant_id("guest"));
+    CHECK(packet.command_id == command_id);
+    CHECK(packet.effect_type == "pitch_shift");
+    CHECK(packet.action == "enable");
+    CHECK_FALSE(packet.occurred_at.empty());
+}
+
+TEST_CASE("the parameters of an effect are sent as a plain object", "[CallLog]") {
+    const auto [event, json] = GENERATE(table<EffectEvent, std::string>(
+        {{{.type_ = EffectType::kAgc, .action_ = EffectAction::kUpdate, .parameters_ = {{"level", 50}}},
+          R"("effect_type":"agc","action":"update","parameters":{"level":50})"},
+         {{.type_ = EffectType::kMixing, .action_ = EffectAction::kEnable, .parameters_ = {{"object", "rain"}}},
+          R"("effect_type":"mixing","action":"enable","parameters":{"object":"rain"})"},
+         {{.type_ = EffectType::kPitchShift, .action_ = EffectAction::kDisable, .parameters_ = {}},
+          R"("effect_type":"pitch_shift","action":"disable","parameters":{})"}}));
+    CAPTURE(json);
+    Fixture fixture;
+    fixture.log().start_call("creator", "guest");
+    fixture.log().save_effects("creator", std::nullopt, {event});
+
+    REQUIRE_FALSE(fixture.requests().empty());
+    const auto& body = fixture.requests().back().body_;
+    CHECK(body.contains(json));
+    CHECK(body.contains(R"("command_id":null)")); // no command, e.g. from a control panel
+}
+
+TEST_CASE("each effect a command changed gets its own event", "[CallLog]") {
+    Fixture fixture;
+    fixture.log().start_call("creator", "guest");
+
+    fixture.log().save_effects("creator", std::nullopt, {});
+    CHECK(fixture.requests().size() == 1); // only the start of the call
+
+    fixture.log().save_effects("creator", std::nullopt,
+                               {{.type_ = EffectType::kAgc, .action_ = EffectAction::kDisable, .parameters_ = {}},
+                                {.type_ = EffectType::kMixing, .action_ = EffectAction::kDisable, .parameters_ = {}}});
+    REQUIRE(fixture.requests().size() == 3);
+    const auto first = CAM::Utils::parse_json<EffectEventPacket>(fixture.requests()[1].body_);
+    REQUIRE(first);
+    const auto second = fixture.last_effect();
+    CHECK(first->effect_type == "agc");
+    CHECK(second.effect_type == "mixing");
+    CHECK(first->event_id != second.event_id);
+}
+
+TEST_CASE("effects aren't saved without a call", "[CallLog]") {
+    Fixture fixture;
+    CHECK(fixture.log().save_command("creator", {}) == std::nullopt);
+    fixture.log().save_effects("creator", std::nullopt,
+                               {{.type_ = EffectType::kAgc, .action_ = EffectAction::kDisable, .parameters_ = {}}});
+    CHECK(fixture.requests().empty());
 }

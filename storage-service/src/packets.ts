@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COMMAND_STATUSES, END_REASONS } from './db/schema.ts';
+import { COMMAND_STATUSES, EFFECT_ACTIONS, EFFECT_TYPES, END_REASONS } from './db/schema.ts';
 
 // what the backend sends. must match backend/src/storage/types.hpp field for field.
 // strict, so a field the other side doesn't know fails instead of getting lost
@@ -38,3 +38,16 @@ export const VoiceCommandSchema = z.strictObject({
 });
 
 export type VoiceCommand = z.infer<typeof VoiceCommandSchema>;
+
+export const EffectEventSchema = z.strictObject({
+  event_id: z.uuid(),
+  participant_id: z.uuid(),
+  command_id: z.uuid().nullable(),
+  effect_type: z.enum(EFFECT_TYPES),
+  action: z.enum(EFFECT_ACTIONS),
+  // the effect's new value, like { semitones: -6 }. empty when it was turned off
+  parameters: z.record(z.string(), z.union([z.int(), z.string()])),
+  occurred_at: TimeSchema,
+});
+
+export type EffectEvent = z.infer<typeof EffectEventSchema>;
