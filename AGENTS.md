@@ -4,6 +4,7 @@ Voice-controlled audio calls. Two browsers join a WebRTC call through a C++ back
 
 - `backend/`: C++ server (Boost.Beast, libdatachannel, whisper.cpp). See [backend/AGENTS.md](backend/AGENTS.md).
 - `frontend/`: React + TypeScript + Vite client. See [frontend/AGENTS.md](frontend/AGENTS.md).
+- `storage-service/`: Node + TypeScript service that will save call data in Postgres. The backend doesn't use it yet. See [storage-service/AGENTS.md](storage-service/AGENTS.md).
 
 ## How the pieces connect
 
