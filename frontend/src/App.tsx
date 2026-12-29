@@ -1,86 +1,65 @@
-import { useState } from 'react';
 import { useCallSession } from './features/call/useCallSession';
 import { CallControls } from './components/CallControls';
 import { CallTimer } from './components/CallTimer';
 import { EffectTiles } from './components/EffectTiles';
 import { WaveIcon } from './components/icons';
+import { InviteLink } from './components/InviteLink';
 import { MessageList } from './components/MessageList';
-import { SessionId } from './components/SessionId';
+import { StartView } from './components/StartView';
 import { Toasts } from './components/Toasts';
 import { VoiceCommands } from './components/VoiceCommands';
 
+const PILL_BUTTON = 'group h-15 px-9 flex items-center gap-3 rounded-full bg-[#123b38] text-teal-300 text-lg font-semibold hover:bg-[#17524d] transition-colors';
+
 export default function App() {
-  const { messages, isConnected, isConnecting, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute, openMicMeter } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
-  const [targetId, setTargetId] = useState('');
+  const { messages, isConnected, isConnecting, inviteLink, invitedRoomId, isInCall, isPttActive, isMuted, effects, connectToServer, createRoom, joinRoom, leaveRoom, stopCall, setPtt, toggleMute, openMicMeter } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const isReady = isConnected && !isInCall;
 
   return (
     <div className="max-w-5xl mx-auto p-5 font-sans flex flex-col gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 min-h-12">
-        <div className="flex items-center gap-4">
-          <h1 className="text-2xl font-bold">AudioPilot</h1>
-          <span className="flex items-center gap-2 text-sm text-zinc-300">
-            <span className={`size-2.5 rounded-full ${isConnected ? 'bg-teal-400' : 'border-2 border-zinc-400'}`} />
-            {isConnected ? 'Connected' : 'Not connected'}
-          </span>
-        </div>
-        {isInCall && <SessionId id={sessionId} />}
+      <header className="flex items-center gap-4 min-h-12">
+        <h1 className="text-2xl font-bold">AudioPilot</h1>
+        <span className="flex items-center gap-2 text-sm text-zinc-300">
+          <span className={`size-2.5 rounded-full ${isConnected ? 'bg-teal-400' : 'border-2 border-zinc-400'}`} />
+          {isConnected ? 'Connected' : 'Not connected'}
+        </span>
       </header>
 
       <div className="grid lg:grid-cols-[1fr_20rem] gap-5">
-        {/* the minimum height keeps the log in place when the state changes */}
-        <main className="min-h-108 p-7 rounded-3xl bg-zinc-800 flex flex-col items-center justify-center gap-6">
+        {/* the minimum height keeps the log in place when the state changes, and min-w-0 lets the invite link be cut
+            off instead of widening the page */}
+        <main className="min-w-0 min-h-108 p-7 rounded-3xl bg-zinc-800 flex flex-col items-center justify-center gap-6">
           {!isConnected && (
-            <>
-              <img src="/favicon.svg" alt="" className="size-20" />
-              <div className="text-center">
-                <h2 className="text-2xl font-semibold">AudioPilot</h2>
-                <p className="mt-2 text-zinc-300">{isConnecting ? 'Connecting to the server…' : "You're not connected to the server."}</p>
-              </div>
-              <button
-                onClick={connectToServer}
-                className={`px-10 py-3.5 bg-teal-400 text-teal-950 text-lg font-semibold rounded-full hover:bg-teal-300 transition-colors ${isConnecting ? 'invisible' : ''}`}
-              >
-                Try again
-              </button>
-            </>
+            <StartView title="AudioPilot" text={isConnecting ? 'Connecting to the server…' : "You're not connected to the server."}>
+              <button onClick={connectToServer} className={`${PILL_BUTTON} ${isConnecting ? 'invisible' : ''}`}>Try again</button>
+            </StartView>
           )}
 
-          {isConnected && !isInCall && (
-            <div className="w-full max-w-xl flex flex-col gap-8">
-              <div className="flex flex-col gap-2">
-                <SessionId id={sessionId} />
-                <p className="px-5 text-sm text-zinc-300">Send this to your partner so they can call you, or call them below.</p>
-              </div>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="partner-id" className="px-5 text-lg font-semibold">Call someone</label>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    connectToPeer(targetId);
-                  }}
-                  className="relative h-15 pr-16 sm:pr-20"
-                >
-                  <input
-                    id="partner-id"
-                    type="text"
-                    value={targetId}
-                    onChange={(e) => setTargetId(e.target.value)}
-                    placeholder="Paste their ID"
-                    autoComplete="off"
-                    className="size-full pl-5 pr-16 sm:pr-20 rounded-l-full bg-zinc-950 font-mono text-sm outline-teal-400 focus:outline-1"
-                  />
-                  {/* its border has the card's colour, which cuts the curve out of the box behind it */}
-                  <button
-                    type="submit"
-                    disabled={!targetId}
-                    className="group absolute -inset-y-2 -right-2 w-32 sm:w-40 flex items-center justify-center gap-2.5 rounded-full border-8 border-zinc-800 bg-clip-padding bg-[#123b38] text-teal-300 text-lg font-semibold enabled:hover:bg-[#17524d] transition-colors disabled:bg-zinc-900 disabled:text-zinc-400 disabled:cursor-not-allowed"
-                  >
-                    <WaveIcon className="size-6" />
-                    Call
-                  </button>
-                </form>
-              </div>
-            </div>
+          {isReady && !inviteLink && !invitedRoomId && (
+            <StartView title="AudioPilot" text="Create a room, then send your partner the link.">
+              <button onClick={createRoom} className={PILL_BUTTON}>
+                <WaveIcon className="size-6.5" />
+                Create room
+              </button>
+            </StartView>
+          )}
+
+          {isReady && inviteLink && (
+            <StartView title="Waiting for your partner…" text="Send them this link. It works for one person." isWaiting>
+              <InviteLink link={inviteLink} />
+              <button onClick={leaveRoom} className="h-11 px-5 rounded-full text-zinc-300 font-semibold hover:bg-zinc-700 hover:text-zinc-100 transition-colors">
+                Cancel
+              </button>
+            </StartView>
+          )}
+
+          {isReady && !inviteLink && invitedRoomId && (
+            <StartView title="You're invited to a call" text="Your partner is waiting for you.">
+              <button onClick={joinRoom} className={PILL_BUTTON}>
+                <WaveIcon className="size-6.5" />
+                Join call
+              </button>
+            </StartView>
           )}
 
           {isInCall && (

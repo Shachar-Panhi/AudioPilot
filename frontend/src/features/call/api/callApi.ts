@@ -1,30 +1,36 @@
 import axios from 'axios';
+import { CreateRoomResponseSchema } from '../../../types';
 
-// returns the server's status, 'success' if the call was accepted
-export const requestCall = async (
-  apiUrl: string,
-  sessionId: string,
-  targetSessionId: string
-): Promise<string | undefined> => {
-  const response = await axios.post<{ status?: string }>(`${apiUrl}/api/call`, {
-    session_id: sessionId,
-    target_session_id: targetSessionId
-  });
-  return response.data.status;
+// returns the room's ID
+export const requestCreateRoom = async (apiUrl: string, sessionId: string): Promise<string> => {
+  const response = await axios.post<unknown>(`${apiUrl}/api/create_room`, { session_id: sessionId });
+  return CreateRoomResponseSchema.parse(response.data).room_id;
+};
+
+export const requestJoinRoom = async (apiUrl: string, sessionId: string, roomId: string): Promise<void> => {
+  await axios.post(`${apiUrl}/api/join_room`, { session_id: sessionId, room_id: roomId });
 };
 
 export const requestEndCall = async (apiUrl: string, sessionId: string): Promise<void> => {
   await axios.post(`${apiUrl}/api/end_call`, { session_id: sessionId });
 };
 
-// the statuses a user can run into, from backend/src/api/HttpRouter.cpp
+// the statuses a user can run into, from backend/src/call/RoomManager.hpp
 const STATUS_TEXTS: Record<string, string> = {
-  failed: "that ID isn't connected, or is already in a call.",
-  cannot_call_self: "that's your own ID.",
+  room_not_found: "This link doesn't work anymore. Ask for a new one.",
+  room_full: 'This room already has two people in it.',
+  already_in_room: "You're already in a room. Refresh the page to start over.",
 };
 
-export const describeHttpError = (err: unknown): string => {
-  if (!axios.isAxiosError(err)) return String(err);
-  const status = err.response?.data?.status;
-  return STATUS_TEXTS[status] || status || err.message;
+const statusOf = (err: unknown): string | undefined =>
+  axios.isAxiosError<{ status?: string }>(err) ? err.response?.data?.status : undefined;
+
+// failure is what to say before a status without its own text
+export const describeHttpError = (err: unknown, failure: string): string => {
+  const status = statusOf(err);
+  if (status && STATUS_TEXTS[status]) return STATUS_TEXTS[status];
+  return `${failure}: ${status || (err instanceof Error ? err.message : String(err))}`;
 };
+
+// false if trying again could still work, like after a network error
+export const isDeadLink = (err: unknown): boolean => ['room_not_found', 'room_full'].includes(statusOf(err) ?? '');

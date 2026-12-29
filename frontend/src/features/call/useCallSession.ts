@@ -1,10 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { EffectState, LogMessage, MessageType } from '../../types';
-import { describeHttpError, requestCall, requestEndCall } from './api/callApi';
+import { describeHttpError, isDeadLink, requestCreateRoom, requestEndCall, requestJoinRoom } from './api/callApi';
 import { useControlChannel } from './hooks/useControlChannel';
 import { useMicrophone } from './hooks/useMicrophone';
 import { usePushToTalk } from './hooks/usePushToTalk';
 import { useSignaling } from './hooks/useSignaling';
+import { makeInviteLink, readInvitedRoom, removeInviteFromUrl } from './inviteLink';
 import { clearToasts, hideWorkingToast, showToast, showWorkingToast, type ToastKind } from './toasts';
 import { createPeerConnection, type PeerConnection } from './webrtc/peerConnection';
 
@@ -12,7 +13,10 @@ const NO_EFFECTS: EffectState = { agc: null, pitch: null, mixing: null };
 
 export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const [messages, setMessages] = useState<LogMessage[]>([]);
-  const [sessionId, setSessionId] = useState<string>('');
+  // set while the user waits in the room they created
+  const [inviteLink, setInviteLink] = useState<string>('');
+  // set while the user can still join the room from the link they opened
+  const [invitedRoomId, setInvitedRoomId] = useState<string>(readInvitedRoom);
   const [isInCall, setIsInCall] = useState<boolean>(false);
   const [effects, setEffects] = useState<EffectState>(NO_EFFECTS);
   
@@ -20,6 +24,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const messageIdRef = useRef<number>(0);
   const sessionIdRef = useRef<string>('');
   const isInCallRef = useRef<boolean>(false);
+  const isRoomRequestedRef = useRef<boolean>(false);
   const peerRef = useRef<PeerConnection | null>(null);
   const micPromiseRef = useRef<Promise<void> | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -115,13 +120,20 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     return peer;
   }, [appendLog, sendSignal, acquireMic, attachControlChannel]);
 
+  const forgetInvite = useCallback(() => {
+    setInvitedRoomId('');
+    removeInviteFromUrl();
+  }, []);
+
   const handleMatch = useCallback(async (status: string) => {
     setIsInCall(true);
     isInCallRef.current = true;
+    setInviteLink('');
+    forgetInvite();
     clearToasts();
     appendLog(`Partner matched! Status: ${status}. Waiting for WebRTC initialization...`, 'system');
     await initCall();
-  }, [appendLog, initCall]);
+  }, [appendLog, initCall, forgetInvite]);
 
   const handleOffer = useCallback(async (offerSdp: string) => {
     appendLog('Received WebRTC offer, generating answer...', 'system');
@@ -143,11 +155,10 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     openSignaling({
       onSessionId: (id) => {
         sessionIdRef.current = id;
-        setSessionId(id);
-        appendLog(`Received session ID: ${id}`, 'system');
       },
       onMatch: handleMatch,
       onDisconnect: (status) => {
+        setInviteLink('');
         cleanupCall();
         clearToasts();
         if (status === 'partner_disconnected') {
@@ -162,7 +173,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
       },
       onClose: () => {
         sessionIdRef.current = '';
-        setSessionId('');
+        setInviteLink('');
         cleanupCall();
         clearToasts();
       },
@@ -173,37 +184,57 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     connectToServer();
   }, [connectToServer]);
 
-  // no cleanup if it fails: a refused call never started, and someone else's call may have connected meanwhile
-  const connectToPeer = useCallback(async (targetId: string) => {
-    if (!isInCall && sessionIdRef.current) {
-      clearToasts();
-      appendLog(`Dialing session ID: ${targetId}...`, 'sent');
-      try {
-        const status = await requestCall(apiUrl, sessionIdRef.current, targetId);
-        
-        if (status !== 'success') {
-          appendLog(`Call failed: ${status || 'unknown error'}`, 'error');
-        }
-      } catch (err: unknown) {
-        appendLog(`Call failed: ${describeHttpError(err)}`, 'error');
-      }
+  const createRoom = useCallback(async () => {
+    const sessionId = sessionIdRef.current;
+    if (!sessionId || isRoomRequestedRef.current) return;
+    isRoomRequestedRef.current = true;
+    clearToasts();
+    appendLog('Creating a room...', 'sent');
+    try {
+      const roomId = await requestCreateRoom(apiUrl, sessionId);
+      // the room is gone if the connection was lost meanwhile
+      if (isMountedRef.current && sessionIdRef.current === sessionId) setInviteLink(makeInviteLink(roomId));
+    } catch (err: unknown) {
+      appendLog(describeHttpError(err, "Couldn't create a room"), 'error');
+    } finally {
+      isRoomRequestedRef.current = false;
     }
-  }, [isInCall, apiUrl, appendLog]);
+  }, [apiUrl, appendLog]);
+
+  // the call itself starts with the match, which the server sends to both users
+  const joinRoom = useCallback(async () => {
+    if (!sessionIdRef.current || isRoomRequestedRef.current) return;
+    isRoomRequestedRef.current = true;
+    clearToasts();
+    appendLog('Joining the call...', 'sent');
+    try {
+      await requestJoinRoom(apiUrl, sessionIdRef.current, invitedRoomId);
+    } catch (err: unknown) {
+      appendLog(describeHttpError(err, "Couldn't join the call"), 'error');
+      if (isMountedRef.current && isDeadLink(err)) forgetInvite();
+    } finally {
+      isRoomRequestedRef.current = false;
+    }
+  }, [apiUrl, invitedRoomId, appendLog, forgetInvite]);
+
+  // closes the user's room, even if nobody joined. the server confirms it with a disconnect over the WebSocket
+  const leaveRoom = useCallback(async () => {
+    if (!sessionIdRef.current) return;
+    try {
+      await requestEndCall(apiUrl, sessionIdRef.current);
+    } catch (err: unknown) {
+      appendLog(describeHttpError(err, "Couldn't tell the server that you left"), 'error');
+    }
+  }, [apiUrl, appendLog]);
 
   const stopCall = useCallback(async () => {
     const endedPeer = peerRef.current;
-    if (sessionIdRef.current) {
-      try {
-        await requestEndCall(apiUrl, sessionIdRef.current);
-      } catch (err: unknown) {
-        appendLog(`Failed to send end call request: ${describeHttpError(err)}`, 'error');
-      }
-    }
+    await leaveRoom();
     // the server also ends the call over the WebSocket, so a new one may have started already
     if (peerRef.current && peerRef.current !== endedPeer) return;
     cleanupCall();
     appendLog('Microphone access released and call ended.', 'system');
-  }, [apiUrl, appendLog, cleanupCall]);
+  }, [leaveRoom, appendLog, cleanupCall]);
 
-  return { messages, isConnected, isConnecting, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute, openMicMeter };
+  return { messages, isConnected, isConnecting, inviteLink, invitedRoomId, isInCall, isPttActive, isMuted, effects, connectToServer, createRoom, joinRoom, leaveRoom, stopCall, setPtt, toggleMute, openMicMeter };
 };
