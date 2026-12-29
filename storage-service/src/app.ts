@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm';
 import express from 'express';
-import { saveCallEnd, saveCallStart } from './db/calls.ts';
+import { saveCallEnd, saveCallStart, saveVoiceCommand } from './db/calls.ts';
 import type { Db } from './db/client.ts';
 import { handleError } from './errors.ts';
-import { CallEndSchema, CallStartSchema } from './packets.ts';
+import { CallEndSchema, CallStartSchema, VoiceCommandSchema } from './packets.ts';
 
 export const createApp = (db: Db) => {
   const app = express();
@@ -26,6 +26,11 @@ export const createApp = (db: Db) => {
 
   app.post('/api/save_call_end', async (req, res) => {
     await saveCallEnd(db, CallEndSchema.parse(req.body));
+    res.json({ status: 'success' });
+  });
+
+  app.post('/api/save_voice_command', async (req, res) => {
+    await saveVoiceCommand(db, VoiceCommandSchema.parse(req.body));
     res.json({ status: 'success' });
   });
 

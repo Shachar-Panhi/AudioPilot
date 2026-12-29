@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
 
 // what the storage service gets. must match storage-service/src/packets.ts field for field.
@@ -23,6 +24,16 @@ namespace CAM::Storage {
         std::string call_id;
         std::string ended_at;
         std::array<ParticipantEndPacket, 2> participants;
+    };
+
+    struct VoiceCommandPacket {
+        std::string command_id;
+        std::string participant_id;
+        std::string requested_at;
+        int audio_ms = 0;
+        bool ns_enabled = false;
+        std::optional<int> stt_latency_ms;
+        std::string status;
     };
 }
 

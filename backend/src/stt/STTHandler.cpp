@@ -20,8 +20,9 @@ namespace CAM::STT {
         }
     }
 
-    STTHandler::STTHandler(std::vector<std::unique_ptr<STTWorker>> workers)
-        : workers_(std::move(workers)),
+    STTHandler::STTHandler(std::vector<std::unique_ptr<STTWorker>> workers, bool noise_suppression)
+        : noise_suppression_(noise_suppression),
+          workers_(std::move(workers)),
           queue_(transcribe_functions(workers_)) {}
 
     std::expected<std::shared_ptr<STTHandler>, std::string>
@@ -64,7 +65,7 @@ namespace CAM::STT {
                      enable_noise_suppression ? "on" : "off",
                      whisper_print_system_info());
 
-        return std::shared_ptr<STTHandler>(new STTHandler(std::move(workers)));
+        return std::shared_ptr<STTHandler>(new STTHandler(std::move(workers), enable_noise_suppression));
     }
 
     void STTHandler::transcribe_async(const std::string& session_id, std::vector<float> pcm_samples,

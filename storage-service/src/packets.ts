@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { END_REASONS } from './db/schema.ts';
+import { COMMAND_STATUSES, END_REASONS } from './db/schema.ts';
 
 // what the backend sends. must match backend/src/storage/types.hpp field for field.
 // strict, so a field the other side doesn't know fails instead of getting lost
@@ -26,3 +26,15 @@ export const CallEndSchema = z.strictObject({
 });
 
 export type CallEnd = z.infer<typeof CallEndSchema>;
+
+export const VoiceCommandSchema = z.strictObject({
+  command_id: z.uuid(),
+  participant_id: z.uuid(),
+  requested_at: TimeSchema,
+  audio_ms: z.int().nonnegative(),
+  ns_enabled: z.boolean(),
+  stt_latency_ms: z.int().nonnegative().nullable(),
+  status: z.enum(COMMAND_STATUSES),
+});
+
+export type VoiceCommand = z.infer<typeof VoiceCommandSchema>;

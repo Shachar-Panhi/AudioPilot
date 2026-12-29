@@ -56,6 +56,7 @@ namespace CAM::API {
                                  std::optional<std::string> error);
 
         boost::asio::any_io_executor executor_;
+        bool noise_suppression_; // on voice commands, for the call log
         std::shared_ptr<WebsocketManager> ws_manager_;    
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager_;    
         std::shared_ptr<Call::BridgeManager> bridge_manager_;

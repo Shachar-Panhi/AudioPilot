@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <chrono>
 #include <expected>
 #include <memory>
 #include <optional>
@@ -19,8 +20,10 @@
 using CAM::Storage::CallEndPacket;
 using CAM::Storage::CallLog;
 using CAM::Storage::CallStartPacket;
+using CAM::Storage::CommandStatus;
 using CAM::Storage::EndReason;
 using CAM::Storage::StorageClient;
+using CAM::Storage::VoiceCommandPacket;
 
 namespace {
     // a call log whose requests are kept instead of sent
@@ -37,6 +40,7 @@ namespace {
 
         CallStartPacket last_call_start() { return last<CallStartPacket>("/api/save_call_start"); }
         CallEndPacket last_call_end() { return last<CallEndPacket>("/api/save_call_end"); }
+        VoiceCommandPacket last_command() { return last<VoiceCommandPacket>("/api/save_voice_command"); }
 
     private:
         template <typename Packet>
@@ -152,4 +156,61 @@ TEST_CASE("ending a call forgets both participants, and nobody else", "[CallLog]
     CHECK(fixture.log().participant_id("guest") == std::nullopt);
     CHECK(fixture.log().participant_id("other creator").has_value());
     CHECK(fixture.log().participant_id("other guest").has_value());
+}
+
+TEST_CASE("a voice command is saved for the participant who said it", "[CallLog]") {
+    using std::chrono::sys_days;
+    using namespace std::chrono_literals;
+
+    Fixture fixture;
+    fixture.log().start_call("creator", "guest");
+    fixture.log().save_command("guest", {.released_at_ = sys_days{2026y / 1 / 2} + 3h + 4ms,
+                                         .length_ = 2150ms,
+                                         .noise_suppression_ = true,
+                                         .latency_ = 420ms,
+                                         .status_ = CommandStatus::kRecognized});
+
+    const auto packet = fixture.last_command();
+    CHECK(packet.participant_id == fixture.log().participant_id("guest"));
+    CHECK(packet.requested_at == "2026-01-02T03:00:00.004Z");
+    CHECK(packet.audio_ms == 2150);
+    CHECK(packet.ns_enabled);
+    CHECK(packet.stt_latency_ms == 420);
+    CHECK(packet.status == "recognized");
+
+    fixture.log().save_command("guest", {});
+    CHECK(fixture.last_command().command_id != packet.command_id);
+}
+
+TEST_CASE("every status of a voice command has its own text", "[CallLog]") {
+    const auto [status, text] =
+        GENERATE(table<CommandStatus, std::string>({{CommandStatus::kRecognized, "recognized"},
+                                                    {CommandStatus::kUnrecognized, "unrecognized"},
+                                                    {CommandStatus::kError, "error"}}));
+    Fixture fixture;
+    fixture.log().start_call("creator", "guest");
+    fixture.log().save_command("creator", {.status_ = status});
+
+    CHECK(fixture.last_command().status == text);
+}
+
+TEST_CASE("the latency of a clip that was never transcribed is sent as null", "[CallLog]") {
+    Fixture fixture;
+    fixture.log().start_call("creator", "guest");
+    fixture.log().save_command("creator", {.latency_ = std::nullopt});
+
+    // null rather than left out, which the storage service would refuse
+    REQUIRE_FALSE(fixture.requests().empty());
+    CHECK(fixture.requests().back().body_.contains(R"("stt_latency_ms":null)"));
+}
+
+TEST_CASE("a voice command isn't saved without a call", "[CallLog]") {
+    Fixture fixture;
+    fixture.log().save_command("creator", {});
+    CHECK(fixture.requests().empty());
+
+    fixture.log().start_call("creator", "guest");
+    fixture.log().end_call("creator", EndReason::kHangup);
+    fixture.log().save_command("creator", {});
+    CHECK(fixture.requests().size() == 2); // only the start and the end
 }

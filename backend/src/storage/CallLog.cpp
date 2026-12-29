@@ -31,6 +31,17 @@ namespace CAM::Storage {
             }
             std::unreachable();
         }
+
+        std::string_view to_string(CommandStatus status) {
+            switch (status) {
+                case CommandStatus::kRecognized: return "recognized";
+                case CommandStatus::kUnrecognized: return "unrecognized";
+                case CommandStatus::kError: return "error";
+            }
+            std::unreachable();
+        }
+
+        int to_ms(std::chrono::milliseconds time) { return static_cast<int>(time.count()); }
     }
 
     CallLog::CallLog(std::shared_ptr<StorageClient> client) : client_(std::move(client)) {}
@@ -66,6 +77,22 @@ namespace CAM::Storage {
                                .end_reason = std::string(to_string(reason))},
                               {.participant_id = partner.mapped().participant_id_, .end_reason = kPartnerLeft}}}};
         send_packet(*client_, "/api/save_call_end", packet);
+    }
+
+    void CallLog::save_command(const std::string& session_id, const VoiceCommand& command) {
+        const auto speaker = participant_id(session_id);
+        if (!speaker) {
+            return;
+        }
+
+        send_packet(*client_, "/api/save_voice_command",
+                    VoiceCommandPacket{.command_id = CAM::Utils::generate_session_id(),
+                                       .participant_id = *speaker,
+                                       .requested_at = CAM::Utils::to_utc_string(command.released_at_),
+                                       .audio_ms = to_ms(command.length_),
+                                       .ns_enabled = command.noise_suppression_,
+                                       .stt_latency_ms = command.latency_.transform(to_ms),
+                                       .status = std::string(to_string(command.status_))});
     }
 
     std::optional<std::string> CallLog::participant_id(const std::string& session_id) const {

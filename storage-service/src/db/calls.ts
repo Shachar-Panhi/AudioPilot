@@ -1,8 +1,8 @@
 import { and, eq } from 'drizzle-orm';
 import { NotFoundError } from '../errors.ts';
-import type { CallEnd, CallStart } from '../packets.ts';
+import type { CallEnd, CallStart, VoiceCommand } from '../packets.ts';
 import type { Db } from './client.ts';
-import { call, participant } from './schema.ts';
+import { call, participant, voiceCommand } from './schema.ts';
 
 // in one transaction, so there's never a call without its participants
 export const saveCallStart = (db: Db, { call_id, started_at, participant_ids }: CallStart) =>
@@ -26,3 +26,5 @@ export const saveCallEnd = (db: Db, { call_id, ended_at, participants }: CallEnd
       if (saved.rowCount === 0) throw new NotFoundError(`no participant ${participant_id} in call ${call_id}`);
     }
   });
+
+export const saveVoiceCommand = (db: Db, command: VoiceCommand) => db.insert(voiceCommand).values(command);

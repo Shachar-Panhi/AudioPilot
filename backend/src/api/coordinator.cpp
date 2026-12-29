@@ -55,7 +55,8 @@ namespace CAM::API {
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager, std::shared_ptr<STT::STTHandler> stt_handler,
         std::shared_ptr<const Effects::MixingSamples> mixing_samples,
         std::shared_ptr<Storage::StorageClient> storage_client)
-    : executor_(std::move(executor)), ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
+    : executor_(std::move(executor)), noise_suppression_(stt_handler && stt_handler->noise_suppression()),
+        ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
         bridge_manager_(std::make_shared<Call::BridgeManager>(std::move(stt_handler),
                                                               make_transcript_callback(),
                                                               std::move(mixing_samples))),
@@ -65,7 +66,7 @@ namespace CAM::API {
 
     Call::PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
         // called from any thread. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
-        return [this](const std::string& session_id,
+        return [this](const std::string& session_id, const Call::PTTHandler::Clip& clip,
                       std::expected<STT::STTHandler::Transcript, std::string> transcript) {
             SttResultPacket packet;
             packet.status = transcript ? "success" : "error";
@@ -75,8 +76,20 @@ namespace CAM::API {
             packet.text = transcript ? std::move(transcript->text) : std::move(transcript.error());
             auto command = Commands::CommandRouter::route(packet.command);
 
-            boost::asio::post(executor_, [this, session_id, packet = std::move(packet), command]() {
+            auto status = Storage::CommandStatus::kError;
+            if (transcript) {
+                status = packet.command.empty() ? Storage::CommandStatus::kUnrecognized
+                                                : Storage::CommandStatus::kRecognized;
+            }
+            const Storage::VoiceCommand saved{.released_at_ = clip.released_at_,
+                                              .length_ = clip.length_,
+                                              .noise_suppression_ = noise_suppression_,
+                                              .latency_ = clip.latency_,
+                                              .status_ = status};
+
+            boost::asio::post(executor_, [this, session_id, packet = std::move(packet), command, saved]() {
                 send_to_peer(*pc_manager_, session_id, packet);
+                call_log_->save_command(session_id, saved);
                 if (!packet.command.empty()) {
                     apply_command(session_id, packet.command, command);
                 }
