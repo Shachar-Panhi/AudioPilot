@@ -1,6 +1,6 @@
 # Frontend
 
-A single-page client for AudioPilot. Connect to the backend, call another session by ID, and hold the round button or Ctrl+Space to give a voice command. Results and errors pop up as toasts, and the activity log has everything.
+A single-page client for AudioPilot. Create a room, send its invite link to someone, and hold the round button or Ctrl+Space to give a voice command. Results and errors pop up as toasts, and the activity log has everything.
 
 Stack: React, TypeScript, Vite, Tailwind, axios (HTTP), zod (packet validation), react-toastify (toasts). There's no router, state library or test framework.
 
@@ -17,7 +17,7 @@ npm run lint     # oxlint (react, typescript, oxc plugins)
 
 Before finishing, `npm run lint` and `npm run build` must both pass.
 
-To try a change by hand, open two tabs, press **Connect** in both, paste one tab's ID into the other, and press **Call**.
+To try a change by hand, press **Create room**, copy the link, open it in a second tab, and press **Join call**.
 
 ## Layout
 
@@ -33,14 +33,17 @@ To try a change by hand, open two tabs, press **Connect** in both, paste one tab
 | `src/features/call/webrtc/opusSdp.ts` | Pins the Opus settings in the SDP answer. |
 | `src/features/call/api/callApi.ts` | The HTTP calls, and the texts for their errors. |
 | `src/features/call/toasts.tsx` | Shows, updates and clears the toasts, and picks each one's icon. |
-| `src/features/call/constants.ts` | Audio and PTT settings. |
+| `src/features/call/inviteLink.ts` | Builds the invite link, and reads or removes the room in the page's address. |
+| `src/features/call/constants.ts` | Audio and PTT settings, and how long an invite link works. |
+| `src/components/StartView.tsx` | The layout of every view outside a call. |
+| `src/components/InviteLink.tsx` | The invite link with its Copy button. |
 | `src/components/CallControls.tsx` | Mute, the hold button with its countdown, and End. |
 | `src/components/VoiceBars.tsx` | The bars that follow the user's voice while they hold the button. |
 | `src/components/EffectTiles.tsx` | One tile per effect, from `effects`. |
 | `src/components/VoiceCommands.tsx` | The panel that lists the voice commands. |
 | `src/components/Toasts.tsx` | Where the toasts appear: position, timing and look. |
 | `src/components/MessageList.tsx` | The activity log, closed at first. Colours each entry by its `MessageType`. |
-| `src/components/CallTimer.tsx`, `SessionId.tsx`, `icons.tsx` | The call's length, the user's ID with its Copy button, and the SVG icons. |
+| `src/components/CallTimer.tsx`, `icons.tsx` | The call's length, and the SVG icons. |
 | `src/types/index.ts` | zod schemas for every packet, plus the `LogMessage` types. |
 | `src/main.tsx`, `src/index.css` | Entry point. `index.css` loads Tailwind and the toast styles, and adds our own animations to Tailwind's theme. |
 
@@ -58,12 +61,13 @@ The protocol is defined in `src/types/index.ts`, which must match `backend/src/a
 | server → client | control channel | `stt_result`, `effects_update` |
 | client → server | WebSocket | SDP answer, ICE candidates (both include `session_id`) |
 | client → server | control channel | `ptt` (`active`: pressed or released) |
-| client → server | HTTP POST | `/api/call` `{session_id, target_session_id}`, `/api/end_call` `{session_id}` |
+| client → server | HTTP POST | `/api/create_room` `{session_id}`, `/api/join_room` `{session_id, room_id}`, `/api/end_call` `{session_id}` |
 
-HTTP replies hold a `status` field, and `'success'` means it worked. `STATUS_TEXTS` in `callApi.ts` has a plain text for each status a user can run into. One without a text is shown as it is.
+HTTP replies hold a `status` field, and `'success'` means it worked. The one to `/api/create_room` also has the `room_id`. `STATUS_TEXTS` in `callApi.ts` has a plain text for each status a user can run into. One without a text is shown as it is, after what failed.
 
 These copies of backend values must match too:
 - `PTT_MAX_SECONDS` in `constants.ts`: `PTTHandler::kMaxPttDurationSec`
+- `INVITE_LIFETIME` in `constants.ts`: `RoomManager::kRoomLifetime`
 - the sounds, limits and commands in `VoiceCommands.tsx`: `CommandParser.hpp`
 
 ### Matching incoming packets
@@ -77,6 +81,15 @@ When adding a packet type:
 - use `.nullable()` for a field that can be empty: the backend writes an empty `std::optional` as `null`, never leaves it out
 
 `effects_update` is the user's full effect state (`null` means off), sent when the control channel opens and after each of their commands. `useCallSession` keeps it in `effects` for the UI. Its `error`, if any, is shown like other errors.
+
+## Rooms
+
+- The page connects as soon as it opens. "Try again" only shows when there's no connection.
+- Outside a call, the view depends on two values from `useCallSession`: `inviteLink` is set while the user waits in the room they created, and `invitedRoomId` while they can still join the room from the link they opened. With neither, they can create a room.
+- The invite link is the page's own address with the room ID in its query. The ID goes to the backend in the JSON body, never in a URL.
+- **The WebSocket decides when waiting ends**, not an HTTP reply: `match` when someone joins, `disconnect` when the room is cancelled or expires, or the socket closing.
+- A link works for one call, so `forgetInvite()` drops it from the state and the address on `match`, or when the server says it's dead (`isDeadLink()`). After a network error it stays, so the user can try again. A new status for a dead link goes in `isDeadLink()` too.
+- **Never show or log a session ID.** The backend trusts whoever sends one, so it works like a password.
 
 ## WebRTC details
 
@@ -116,12 +129,12 @@ When adding a packet type:
 
 ## Code conventions
 
-- **Long-lived state lives in `useCallSession`**, except `isConnected` (`useSignaling`), `isPttActive` (`usePushToTalk`) and `isMuted` (`useMicrophone`), which it passes on. Components get state and actions from it and keep only local UI state (input text, the "Copied" flag, the call timer, the PTT countdown).
+- **Long-lived state lives in `useCallSession`**, except `isConnected` and `isConnecting` (`useSignaling`), `isPttActive` (`usePushToTalk`) and `isMuted` (`useMicrophone`), which it passes on. Components get state and actions from it and keep only local UI state (the "Copied" flag, the call timer, the PTT countdown).
 - **Every value an async handler reads must also be kept in a ref** (`sessionIdRef`, `isInCallRef`, `pttActiveRef`, …), because WebSocket, control channel and timer callbacks would otherwise see stale state. When adding such state, update the ref and the `useState` together.
 - Wrap functions the hooks return or use in `useCallback` with complete dependency lists. React Compiler isn't enabled, so nothing memoises for you. If `cleanupCall` or `closeSignaling` changed between renders, the unmount cleanup would run and drop the connection.
 - Guard `setState` after `await` with `isMountedRef`. Before closing the WebSocket, set its `on*` handlers to `null`, as `closeSignaling` does.
 - Show results to the user with `appendLog(text, type)`. Use `'sent'` for the user's actions, `'received'` for what the partner or server produced (like a recognised command), `'error'` for anything that went wrong, and `'system'` for details only the log needs. Errors are never thrown, and never shown with `alert`.
-- Turn HTTP errors into text with `describeHttpError(err)` from `callApi.ts`.
+- Turn HTTP errors into text with `describeHttpError(err, failure)` from `callApi.ts`, where `failure` says what didn't work.
 - Parse every incoming packet with its zod schema. Don't use `as` casts or `any`.
 
 ## TypeScript and tooling
