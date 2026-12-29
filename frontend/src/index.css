@@ -1,10 +1,18 @@
 @import "tailwindcss";
+/* in a layer, so our utility classes win over it */
+@import "react-toastify/ReactToastify.css" layer(components);
 
 @theme {
   --animate-wave: wave 0.9s ease-in-out infinite alternate;
+  --animate-toast-in: fade 0.2s ease-out;
+  --animate-toast-out: fade 0.2s ease-in reverse forwards;
 
   @keyframes wave {
     from { transform: scaleY(0.45); }
     to { transform: scaleY(1.1); }
+  }
+
+  @keyframes fade {
+    from { opacity: 0; }
   }
 }

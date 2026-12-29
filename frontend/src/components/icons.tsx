@@ -27,3 +27,16 @@ export const MicIcon = ({ isOff, className }: { isOff: boolean; className: strin
     {isOff && <path d="M3 3l18 18" />}
   </svg>
 );
+
+const LineIcon = ({ d, className }: { d: string; className: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+    <path d={d} />
+  </svg>
+);
+
+export const AlertIcon = ({ className }: { className: string }) => <LineIcon d="M12 5v8M12 18.5v.01" className={className} />;
+export const CloseIcon = ({ className }: { className: string }) => <LineIcon d="M6 6l12 12M18 6L6 18" className={className} />;
+export const DotsIcon = ({ className }: { className: string }) => <LineIcon d="M5 12v.01M12 12v.01M19 12v.01" className={className} />;
+export const LeaveIcon = ({ className }: { className: string }) => (
+  <LineIcon d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9" className={className} />
+);

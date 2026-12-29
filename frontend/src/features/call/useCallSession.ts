@@ -5,14 +5,13 @@ import { useControlChannel } from './hooks/useControlChannel';
 import { useMicrophone } from './hooks/useMicrophone';
 import { usePushToTalk } from './hooks/usePushToTalk';
 import { useSignaling } from './hooks/useSignaling';
+import { clearToasts, hideWorkingToast, showToast, showWorkingToast, type ToastKind } from './toasts';
 import { createPeerConnection, type PeerConnection } from './webrtc/peerConnection';
 
 const NO_EFFECTS: EffectState = { agc: null, pitch: null, mixing: null };
 
 export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const [messages, setMessages] = useState<LogMessage[]>([]);
-  // the last result or error, until the user's next action
-  const [status, setStatus] = useState<Omit<LogMessage, 'id'> | null>(null);
   const [sessionId, setSessionId] = useState<string>('');
   const [isInCall, setIsInCall] = useState<boolean>(false);
   const [effects, setEffects] = useState<EffectState>(NO_EFFECTS);
@@ -25,11 +24,12 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const micPromiseRef = useRef<Promise<void> | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  const appendLog = useCallback((text: string, type: MessageType) => {
+  // results and errors show up as a toast too
+  const appendLog = useCallback((text: string, type: MessageType, toastKind?: ToastKind) => {
     if (!isMountedRef.current) return;
     const message = { id: messageIdRef.current++, text, type };
     setMessages((prev) => [...prev, message]);
-    if (type === 'received' || type === 'error') setStatus(message);
+    if (type === 'received' || type === 'error') showToast(text, toastKind ?? type);
   }, []);
 
   const { isConnected, openSignaling, closeSignaling, sendSignal } = useSignaling(wsUrl, appendLog);
@@ -38,13 +38,10 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
 
   const handleRecording = useCallback((isRecording: boolean) => {
     setRecordingPtt(isRecording);
-    if (isRecording) setStatus(null);
+    if (isRecording) hideWorkingToast();
   }, [setRecordingPtt]);
 
-  // not logged. the server answers every release, and the answer replaces it
-  const handleRelease = useCallback(() => setStatus({ text: 'Working on it…', type: 'system' }), []);
-
-  const { isPttActive, setPtt, resetPtt } = usePushToTalk(isInCallRef, isMutedRef, sendControlPacket, handleRecording, handleRelease, appendLog);
+  const { isPttActive, setPtt, resetPtt } = usePushToTalk(isInCallRef, isMutedRef, sendControlPacket, handleRecording, showWorkingToast, appendLog);
 
   const cleanupCall = useCallback(() => {
     releaseMic();
@@ -111,7 +108,8 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
       appendLog('Microphone access granted.', 'system');
     }).catch((err) => {
       if (peerRef.current !== peer) return;
-      appendLog(`Failed to access microphone: ${err}`, 'error');
+      appendLog(`Failed to access microphone: ${err}`, 'system');
+      appendLog("Can't use your microphone. Your partner can't hear you.", 'error', 'noMic');
     });
     await micPromiseRef.current;
     return peer;
@@ -120,7 +118,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   const handleMatch = useCallback(async (status: string) => {
     setIsInCall(true);
     isInCallRef.current = true;
-    setStatus(null);
+    clearToasts();
     appendLog(`Partner matched! Status: ${status}. Waiting for WebRTC initialization...`, 'system');
     await initCall();
   }, [appendLog, initCall]);
@@ -141,7 +139,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   }, [appendLog, initCall, sendSignal]);
 
   const connectToServer = useCallback(() => {
-    setStatus(null);
+    clearToasts();
     openSignaling({
       onSessionId: (id) => {
         sessionIdRef.current = id;
@@ -151,9 +149,9 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
       onMatch: handleMatch,
       onDisconnect: (status) => {
         cleanupCall();
-        setStatus(null);
+        clearToasts();
         if (status === 'partner_disconnected') {
-          appendLog('Your partner left the call.', 'received');
+          appendLog('Your partner left the call.', 'received', 'left');
         } else {
           appendLog(`Call disconnected by server. Status: ${status}.`, 'system');
         }
@@ -166,6 +164,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
         sessionIdRef.current = '';
         setSessionId('');
         cleanupCall();
+        clearToasts();
       },
     });
   }, [openSignaling, appendLog, cleanupCall, handleMatch, handleOffer]);
@@ -173,7 +172,7 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
   // no cleanup if it fails: a refused call never started, and someone else's call may have connected meanwhile
   const connectToPeer = useCallback(async (targetId: string) => {
     if (!isInCall && sessionIdRef.current) {
-      setStatus(null);
+      clearToasts();
       appendLog(`Dialing session ID: ${targetId}...`, 'sent');
       try {
         const status = await requestCall(apiUrl, sessionIdRef.current, targetId);
@@ -202,5 +201,5 @@ export const useCallSession = (wsUrl: string, apiUrl: string) => {
     appendLog('Microphone access released and call ended.', 'system');
   }, [apiUrl, appendLog, cleanupCall]);
 
-  return { messages, status, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute };
+  return { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute };
 };

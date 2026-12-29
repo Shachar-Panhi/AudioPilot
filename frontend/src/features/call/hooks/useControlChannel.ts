@@ -43,7 +43,7 @@ export const useControlChannel = (appendLog: AppendLog, onEffects: (effects: Eff
   const attachControlChannel = useCallback((channel: RTCDataChannel) => {
     channelRef.current = channel;
     channel.onopen = () => {
-      appendLog('Control channel open.', 'system');
+      appendLog('Call connected.', 'received');
     };
     channel.onmessage = (event) => handleControlMessage(event.data);
     channel.onclose = () => {

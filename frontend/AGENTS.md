@@ -1,8 +1,8 @@
 # Frontend
 
-A single-page client for AudioPilot. Connect to the backend, call another session by ID, and hold the round button or Ctrl+Space to give a voice command. A status line shows the last result or error, and the activity log has everything else.
+A single-page client for AudioPilot. Connect to the backend, call another session by ID, and hold the round button or Ctrl+Space to give a voice command. Results and errors pop up as toasts, and the activity log has everything.
 
-Stack: React, TypeScript, Vite, Tailwind, axios (HTTP), zod (packet validation). There's no router, state library or test framework.
+Stack: React, TypeScript, Vite, Tailwind, axios (HTTP), zod (packet validation), react-toastify (toasts). There's no router, state library or test framework.
 
 ## Commands
 
@@ -23,8 +23,8 @@ To try a change by hand, open two tabs, press **Connect** in both, paste one tab
 
 | File | Role |
 |---|---|
-| `src/App.tsx` | The page: header, call card (one view per state) and status line. Passes the hardcoded backend URLs into `useCallSession`. |
-| `src/features/call/useCallSession.ts` | The only hook components use. Connects the files below, and keeps the log, status, session, call and effects state. |
+| `src/App.tsx` | The page: header and call card (one view per state). Passes the hardcoded backend URLs into `useCallSession`. |
+| `src/features/call/useCallSession.ts` | The only hook components use. Connects the files below, and keeps the log, session, call and effects state. |
 | `src/features/call/hooks/useSignaling.ts` | The WebSocket: opens and closes it, parses packets, sends packets. |
 | `src/features/call/hooks/useMicrophone.ts` | Asks for the mic, mutes it and releases it. |
 | `src/features/call/hooks/useControlChannel.ts` | The control channel: handles its messages and sends packets. |
@@ -32,14 +32,16 @@ To try a change by hand, open two tabs, press **Connect** in both, paste one tab
 | `src/features/call/webrtc/peerConnection.ts` | One `RTCPeerConnection` per call: offer and answer, ICE, tracks. |
 | `src/features/call/webrtc/opusSdp.ts` | Pins the Opus settings in the SDP answer. |
 | `src/features/call/api/callApi.ts` | The HTTP calls, and the texts for their errors. |
+| `src/features/call/toasts.tsx` | Shows, updates and clears the toasts, and picks each one's icon. |
 | `src/features/call/constants.ts` | Audio and PTT settings. |
 | `src/components/CallControls.tsx` | Mute, the hold button with its countdown, and End. |
 | `src/components/EffectTiles.tsx` | One tile per effect, from `effects`. |
 | `src/components/VoiceCommands.tsx` | The panel that lists the voice commands. |
+| `src/components/Toasts.tsx` | Where the toasts appear: position, timing and look. |
 | `src/components/MessageList.tsx` | The activity log, closed at first. Colours each entry by its `MessageType`. |
 | `src/components/CallTimer.tsx`, `SessionId.tsx`, `icons.tsx` | The call's length, the user's ID with its Copy button, and the SVG icons. |
 | `src/types/index.ts` | zod schemas for every packet, plus the `LogMessage` types. |
-| `src/main.tsx`, `src/index.css` | Entry point. `index.css` loads Tailwind and adds our own animations to its theme. |
+| `src/main.tsx`, `src/index.css` | Entry point. `index.css` loads Tailwind and the toast styles, and adds our own animations to Tailwind's theme. |
 
 The files under `features/call/` don't import each other. `useCallSession` passes each one what it needs. The shared `constants.ts` is fine to import, and `peerConnection.ts` uses `opusSdp.ts`.
 
@@ -102,8 +104,11 @@ When adding a packet type:
 ## UI
 
 - Every voice command changes how the user hears their partner, never the other way around. Texts should make that clear.
-- **The status line shows the last `'received'` or `'error'` message.** Write those in plain words, since they're for the user. Call `setStatus(null)` when a new action or call makes the last one outdated. Between releasing PTT and the result it shows that the command is being worked on, so the backend has to answer every PTT stop.
-- The call card has a minimum height, so the page doesn't jump when the state or status changes. If a view gets taller than that, raise it.
+- **Every `'received'` and `'error'` message is also a toast**, so write those in plain words. Technical details go in a `'system'` message, which only the log shows. `appendLog` takes a `ToastKind` for a toast that needs another icon.
+- Call `clearToasts()` when a call starts or ends, or a new action makes the old toasts outdated.
+- Releasing PTT shows "Working on it…", which stays until the next `showToast()` turns it into the result. So the backend has to answer every PTT stop.
+- Import from `react-toastify/unstyled`. The normal import adds its styles outside our CSS layers, where they win over Tailwind classes.
+- The call card has a minimum height, so the page doesn't jump when the state changes. If a view gets taller than that, raise it.
 - The page is always dark. Its base colours are classes on `<html>` in `index.html`.
 - Check changes in a narrow window too: the commands panel moves below the call card there.
 

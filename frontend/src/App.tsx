@@ -6,10 +6,11 @@ import { EffectTiles } from './components/EffectTiles';
 import { WaveIcon } from './components/icons';
 import { MessageList } from './components/MessageList';
 import { SessionId } from './components/SessionId';
+import { Toasts } from './components/Toasts';
 import { VoiceCommands } from './components/VoiceCommands';
 
 export default function App() {
-  const { messages, status, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
+  const { messages, isConnected, sessionId, isInCall, isPttActive, isMuted, effects, connectToServer, stopCall, connectToPeer, setPtt, toggleMute } = useCallSession('ws://127.0.0.1:8080', 'http://127.0.0.1:8080');
   const [targetId, setTargetId] = useState('');
 
   return (
@@ -27,7 +28,7 @@ export default function App() {
 
       <div className="grid lg:grid-cols-[1fr_20rem] gap-5">
         {/* the minimum height keeps the log in place when the state changes */}
-        <main className="min-h-120 p-7 rounded-3xl bg-zinc-800 flex flex-col items-center justify-center gap-6">
+        <main className="min-h-108 p-7 rounded-3xl bg-zinc-800 flex flex-col items-center justify-center gap-6">
           {!isConnected && (
             <>
               <img src="/favicon.svg" alt="" className="size-20" />
@@ -98,23 +99,12 @@ export default function App() {
               />
             </>
           )}
-
-          {/* always there, so screen readers announce what appears in it */}
-          <p
-            role="status"
-            className={`min-h-10 line-clamp-2 break-words text-sm text-center ${
-              status?.type === 'error' ? 'text-red-300' :
-              status?.type === 'received' ? 'text-teal-300' :
-              'text-zinc-300'
-            }`}
-          >
-            {status?.text}
-          </p>
         </main>
         <VoiceCommands />
       </div>
 
       <MessageList messages={messages} />
+      <Toasts />
     </div>
   );
 }
