@@ -204,6 +204,7 @@ add_library(audiopilot_core STATIC
     "src/effects/MixingSampleLoader.cpp" "src/effects/Mixer.cpp" "src/effects/PitchShift.cpp"
     "src/audio/OpusTranscoder.cpp" "src/audio/NoiseSuppressor.cpp" "src/audio/VoiceActivityDetector.cpp"
     "src/audio/AudioConversion.cpp"
+    "src/storage/StorageClient.cpp"
     "src/ThirdParty/RtpCpp/SmallVector.cpp"
     "${whisper_SOURCE_DIR}/examples/grammar-parser.cpp")
 
@@ -279,6 +280,7 @@ if(AUDIOPILOT_BUILD_TESTS)
         "tests/MixerTests.cpp"
         "tests/AudioConversionTests.cpp"
         "tests/PitchShiftTests.cpp"
+        "tests/StorageClientTests.cpp"
     )
     target_link_libraries(backend_tests PRIVATE audiopilot_core Catch2::Catch2WithMain)
     target_compile_definitions(backend_tests PRIVATE COMMAND_GRAMMAR_DIR="${COMMAND_GRAMMAR_DIR}"

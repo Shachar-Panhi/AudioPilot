@@ -66,11 +66,12 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
 | `commands/` | Turning a transcript into a command |
 | `effects/` | Real-time audio effects, how they're built, and the mixing sounds |
 | `audio/` | Audio helpers that know nothing about calls: the Opus codec, noise suppression, conversion, analysis |
+| `storage/` | Sending call data to the storage service |
 | `utils/` | Small general helpers |
 
-- Folders depend on each other in one direction: `api` → `call` → `webrtc`, `stt`, `effects` → `commands`, `audio`. Keep it that way. The one exception is `PeerConnection`, which uses `api/types.hpp`.
+- Folders depend on each other in one direction: `api` → `call` → `webrtc`, `stt`, `effects` → `commands`, `audio`. `storage` uses none of them, and only `api` may use it. Keep it that way. The one exception is `PeerConnection`, which uses `api/types.hpp`.
 - Include files from other folders by their path in `src/` (`"audio/OpusTranscoder.hpp"`).
-- Each class gets a `.hpp` + `.cpp` pair. Each folder has its own namespace: `CAM::API`, `CAM::Call`, `CAM::WebRTC`, `CAM::STT`, `CAM::Commands`, `CAM::Effects`, `CAM::Audio` and `CAM::Utils`.
+- Each class gets a `.hpp` + `.cpp` pair. Each folder has its own namespace: `CAM::API`, `CAM::Call`, `CAM::WebRTC`, `CAM::STT`, `CAM::Commands`, `CAM::Effects`, `CAM::Audio`, `CAM::Storage` and `CAM::Utils`.
 - Effects derive from `Effect` (`src/effects/Effect.hpp`), which explains the rules for each frame. Helpers that only analyse audio, like `VoiceActivityDetector`, don't derive from it, but follow the same per-frame rules.
 - `Agc` (`src/effects/Agc.hpp`) is the baseline effect. It scales each frame toward a target RMS level on its own, with no smoothing, so the gain can jump between frames. Its limits are the `static constexpr` members in that header.
 - `AdaptiveAgc` (`src/effects/AdaptiveAgc.hpp`) is the AGC for live calls. It keeps `Agc`'s gain limits and silence level, but adapts only once its own `VoiceActivityDetector` has heard speech for a few frames in a row (so clicks don't count), and holds the gain through pauses. It smooths the gain with attack/release, ramps it sample by sample, and caps boosted peaks for that frame only. Its header explains each tuned constant.
@@ -138,6 +139,11 @@ The exception is `src/api/types.hpp`: its field names are the JSON wire format, 
   - Don't replace the queue with a `boost::asio::strand` per session. A strand keeps the order, but runs its whole backlog before giving the thread back.
   - A session can have up to `kMaxWaitingClips` waiting. A clip over that is refused right away with `kTooManyWaiting`, which the user gets as an error `stt_result`. The waiting clips are never dropped, since skipping a command would change the user's final effects.
   - `STTQueue` gets the transcribing as functions, so `STTQueueTests.cpp` uses fakes and needs no model. The tests wait on semaphores, not sleeps. Run them under the TSan preset too after changing the queue.
+- `StorageClient` (`src/storage/StorageClient.hpp`) sends call data as JSON to the storage service, one request at a time and in order, since a participant must be saved before their commands. Nothing uses it yet.
+  - Calls must never depend on it. A request that fails, or comes when `kMaxWaiting` are waiting, is logged and dropped, never sent again.
+  - Use it on the io executor only. `send()` returns right away.
+  - It gets the sending as a function, so `StorageClientTests.cpp` uses a fake and needs no network. The real one is `send_http()`, which no test covers, so try it against the running service after changing it.
+  - `kPort` and `kTimeout` depend on values in `storage-service/`. Their comments say which.
 - `main.cpp` builds `STTHandler`, loads the mixing sounds, builds the managers and `Coordinator`, then runs one `io_context`.
 - `Coordinator` owns the managers and `HttpRouter` and creates all the callbacks. Wire new components in there, not in `main` or the sessions. New HTTP endpoints go in `HttpRouter::route`. If a user can run into a new error status, give it a text in `STATUS_TEXTS` in `frontend/src/features/call/api/callApi.ts`.
 - Errors are returned as `std::expected<T, std::string>`, not thrown. Classes that can fail to build use a private constructor plus a `static create(...)` that returns `std::expected`. Use `spdlog` for logging.

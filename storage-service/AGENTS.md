@@ -32,7 +32,7 @@ Before finishing, `npm run typecheck`, `npm run lint` and `npm test` must all pa
 
 | File | Role |
 |---|---|
-| `src/index.ts` | Starts the server. The address and port are here. |
+| `src/index.ts` | Starts the server. The address and port are here. The backend's copy of the port is `StorageClient::kPort`. |
 | `src/app.ts` | The Express app and its endpoints. It takes the database as a parameter, so tests can pass their own. |
 | `src/config.ts` | Reads and checks `.env`. |
 | `src/db/client.ts` | The Postgres connection pool and Drizzle. |
