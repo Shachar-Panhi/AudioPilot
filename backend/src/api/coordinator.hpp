@@ -5,6 +5,8 @@
 #include "webrtc/PeerConnectionManager.hpp"
 #include "call/BridgeManager.hpp"
 #include "call/RoomManager.hpp"
+#include "storage/CallLog.hpp"
+#include "storage/StorageClient.hpp"
 #include "HttpRouter.hpp"
 
 #include <functional>
@@ -27,7 +29,8 @@ namespace CAM::API {
             std::shared_ptr<WebsocketManager> ws_manager,
             std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager,
             std::shared_ptr<STT::STTHandler> stt_handler,
-            std::shared_ptr<const Effects::MixingSamples> mixing_samples);
+            std::shared_ptr<const Effects::MixingSamples> mixing_samples,
+            std::shared_ptr<Storage::StorageClient> storage_client);
         
         WsCallback process_ws_callback(); 
         ApiCallback process_http_callback();  
@@ -57,6 +60,7 @@ namespace CAM::API {
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager_;    
         std::shared_ptr<Call::BridgeManager> bridge_manager_;
         std::shared_ptr<Call::RoomManager> room_manager_;
+        std::shared_ptr<Storage::CallLog> call_log_;
         HttpRouter router_;
     };
 }

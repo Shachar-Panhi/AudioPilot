@@ -1,6 +1,6 @@
 # Storage service
 
-The service that will save call data in Postgres. The C++ backend will send it over HTTP, and nothing else talks to the database. So far it has the tables and a health check, and nothing is saved yet.
+The service that saves call data in Postgres. The C++ backend sends it over HTTP, and nothing else talks to the database.
 
 Stack: Node, TypeScript, Express, Drizzle, zod, Vitest. Only Postgres runs in Docker.
 
@@ -34,13 +34,27 @@ Before finishing, `npm run typecheck`, `npm run lint` and `npm test` must all pa
 |---|---|
 | `src/index.ts` | Starts the server. The address and port are here. The backend's copy of the port is `StorageClient::kPort`. |
 | `src/app.ts` | The Express app and its endpoints. It takes the database as a parameter, so tests can pass their own. |
+| `src/packets.ts` | zod schemas for what the backend sends. |
+| `src/errors.ts` | Turns every error of an endpoint into its response. |
 | `src/config.ts` | Reads and checks `.env`. |
 | `src/db/client.ts` | The Postgres connection pool and Drizzle. |
+| `src/db/calls.ts` | The queries that save calls. |
 | `src/db/schema.ts` | The tables, and the values their text columns allow. |
 | `src/db/migrate.ts` | Runs the migrations. This is `npm run db:migrate`. |
 | `migrations/` | The SQL generated from the schema, and Drizzle's own files in `meta/`. |
 | `drizzle.config.ts` | Tells `db:generate` where the schema and the migrations are. |
 | `docker-compose.yml` | Postgres. It reads `.env` too. |
+
+## Endpoints
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/health` | Checks that the database answers. |
+| `POST /api/save_call_start` | Saves a call and its two participants. |
+
+- The schemas in `src/packets.ts` must match `backend/src/storage/types.hpp` field for field. They're strict, so an unknown field is refused.
+- An endpoint only checks the body with its schema and saves it. It lets errors through to `handleError`, which logs them and picks the status: `invalid_body`, `rejected` (the database refused the row) or `failed`.
+- Save rows that belong together in one transaction.
 
 ## Tables
 
@@ -62,4 +76,5 @@ Before finishing, `npm run typecheck`, `npm run lint` and `npm test` must all pa
 
 - Tests go in `tests/` and use a real Postgres, in a separate database (`testEnv()`), so they never touch saved calls. Never use `loadEnv()` in a test.
 - `tests/globalSetup.ts` creates that database again on every run and fills it with the real migrations. Tests share it, so each one inserts its own rows with new IDs.
+- Test endpoints over HTTP with `startServer()` from `tests/testServer.ts`.
 - Check which constraint rejected a row, not only that it was rejected.

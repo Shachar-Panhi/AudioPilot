@@ -1,0 +1,18 @@
+//NOLINTBEGIN
+
+#pragma once
+
+#include <array>
+#include <string>
+
+// what the storage service gets. must match storage-service/src/packets.ts field for field.
+// IDs are UUIDs made for the database, never session IDs. times are from Utils::to_utc_string()
+namespace CAM::Storage {
+    struct CallStartPacket {
+        std::string call_id;
+        std::string started_at;
+        std::array<std::string, 2> participant_ids;
+    };
+}
+
+//NOLINTEND

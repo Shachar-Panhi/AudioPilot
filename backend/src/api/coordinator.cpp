@@ -53,13 +53,15 @@ namespace CAM::API {
     Coordinator::Coordinator(boost::asio::any_io_executor executor,
         std::shared_ptr<WebsocketManager> ws_manager,
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager, std::shared_ptr<STT::STTHandler> stt_handler,
-        std::shared_ptr<const Effects::MixingSamples> mixing_samples)
+        std::shared_ptr<const Effects::MixingSamples> mixing_samples,
+        std::shared_ptr<Storage::StorageClient> storage_client)
     : executor_(std::move(executor)), ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
         bridge_manager_(std::make_shared<Call::BridgeManager>(std::move(stt_handler),
                                                               make_transcript_callback(),
                                                               std::move(mixing_samples))),
         room_manager_(std::make_shared<Call::RoomManager>()),
-        router_(ws_manager_, pc_manager_, bridge_manager_, room_manager_, *this) {}
+        call_log_(std::make_shared<Storage::CallLog>(std::move(storage_client))),
+        router_(ws_manager_, pc_manager_, bridge_manager_, room_manager_, call_log_, *this) {}
 
     Call::PTTHandler::TranscriptCallback Coordinator::make_transcript_callback() {
         // called from any thread. the coordinator outlives the io loop, so `this` is safe, like in on_peer_leave
@@ -208,6 +210,7 @@ namespace CAM::API {
         if (bridge_manager_->contains(session_id)) {
             std::string partner_id = bridge_manager_->get_partner(session_id);
             bridge_manager_->remove_bridge(session_id);
+            call_log_->end_call(session_id);
 
             if (pc_manager_->contains(partner_id)) {
                 pc_manager_->get_peer(partner_id)->close();

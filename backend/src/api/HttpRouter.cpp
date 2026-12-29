@@ -11,10 +11,11 @@ namespace CAM::API {
         std::shared_ptr<WebRTC::PeerConnectionManager> pc_manager,
         std::shared_ptr<Call::BridgeManager> bridge_manager,
         std::shared_ptr<Call::RoomManager> room_manager,
+        std::shared_ptr<Storage::CallLog> call_log,
         Coordinator& coordinator)
     : ws_manager_(std::move(ws_manager)), pc_manager_(std::move(pc_manager)),
         bridge_manager_(std::move(bridge_manager)), room_manager_(std::move(room_manager)),
-        coordinator_(&coordinator) {}
+        call_log_(std::move(call_log)), coordinator_(&coordinator) {}
 
     HTTP::response<HTTP::string_body> HttpRouter::make_json_response(
         HTTP::status status, const std::string& body, unsigned version, bool keep_alive)
@@ -70,6 +71,7 @@ namespace CAM::API {
         spdlog::info("Call started between {} and {}", session1_id, session2_id);
 
         bridge_manager_->create_bridge(pc1, pc2, session1_id, session2_id);
+        call_log_->start_call(session1_id, session2_id);
 
         const ApiResponsePacket match_res{
             .action = "match",
